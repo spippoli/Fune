@@ -23,6 +23,8 @@ A small music studio for multiple platforms
 | Web (desktop, tablet) | Alpha: [open it in the browser](https://hugelton.com/fune/app/) |
 | M5Stack Cardputer Zero | Alpha |
 | H700 handhelds (PortMaster) | Planned |
+| M5Stack CoreS3 (ESP32-S3) | Tested, an older version: [branch esp32-s3](https://github.com/hugelton/Fune/tree/esp32-s3) |
+| ESP32-P4 | Planned |
 
 ## Features
 
