@@ -1,0 +1,12 @@
+# The big buffers in PSRAM: the inserts' room (delays, reverbs: K_FX_POOL_BYTES) and the curves' coverage (gfx.c, 375 KB of
+# floats); the rest of Kreisel's state (the voices, the app, the glyphs' accumulator) stays in the S3's own RAM. The canvas is
+# malloc'd: past CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL it lands in PSRAM too. After Felucca-Stack/main/linker.lf (the author's).
+[scheme:kreisel_psram]
+entries:
+    bss -> extern_ram
+
+[mapping:kreisel]
+archive: libmain.a
+entries:
+    kreisel_fx:pool (kreisel_psram)
+    gfx:covbuf (kreisel_psram)

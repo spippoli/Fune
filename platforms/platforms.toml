@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: MPL-2.0
+# Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
+#
+# What each platform builds, in one place: the source groups, and for each platform the groups it takes, its own files and
+# its settings. tools/kbuild.py reads it for every build (CMake, platforms/web/build.sh, platforms/fm1hw/build.sh,
+# platforms/libretro/switch/build.sh, platforms/cores3/build.sh): a file added to a group reaches them all.
+#
+#   tools/kbuild.py PLATFORM sources     the files, groups first, then the platform's own
+#   tools/kbuild.py PLATFORM defines     -DNAME=VALUE for each define
+#   tools/kbuild.py PLATFORM cflags      the platform's own compiler flags
+#   tools/kbuild.py --group NAME         one group's files (CMake takes them as a list)
+#
+# Settings a platform may give (as defines): K_TRACKS (1..8, 4 if not given), the sizes of the inserts' room, its own switches.
+# The shell builds (web, fm1, switch, cores3) take a platform's defines and flags; CMake (desktop, libretro, the tests) takes the groups
+# only: its defines stay the defaults. Values are passed unquoted through the shells: no spaces, quotes or $ in them.
+
+[groups]
+core = ["src/kreisel.c", "src/kreisel_song.c", "src/kreisel_save.c", "src/kreisel_clock.c", "src/theme.c",
+        "src/engines_data.c", "src/pagedefs.c"]
+audio = ["src/kreisel_audio.c"]
+fx = ["src/kreisel_fx.c", "third_party/pendel-dsp/pd_core.c", "third_party/pendel-dsp/pd_osc.c",
+      "third_party/pendel-dsp/pd_modules.c", "third_party/pendel-dsp/pd_effects.c"]
+ui = ["src/ui/gfx.c", "src/ui/draw.c", "src/ui/pixfont.c", "src/ui/pixfont8.c"]
+store_file = ["src/kreisel_store_file.c"]
+plugin_load = ["src/kreisel_plugin_load.c"]
+
+# The desktop (SDL2) and the host tests: CMake builds the groups as libraries (kreisel_core: core audio fx; kreisel_ui: ui).
+[platform.desktop]
+groups = ["core", "audio", "fx", "ui", "store_file", "plugin_load"]
+sources = ["platforms/sdl/main.c"]
+profile = "handheld"
+
+# The libretro core for the desktops' frontends (a shared library, outside plugins loaded).
+[platform.libretro]
+groups = ["core", "audio", "fx", "ui", "store_file", "plugin_load"]
+sources = ["platforms/libretro/kreisel_libretro.c"]
+profile = "handheld"
+
+# The libretro core for Nintendo Switch: linked into RetroArch for libnx (a static core: no plugin loading).
+[platform.switch]
+groups = ["core", "audio", "fx", "ui", "store_file"]
+sources = ["platforms/libretro/kreisel_libretro.c", "platforms/libretro/kr_rtpmidi.c", "platforms/libretro/kr_mdns.c"]
+profile = "switch"
+cflags = ["-O2", "-std=c11", "-march=armv8-a", "-mtune=cortex-a57", "-mtp=soft", "-fPIE", "-ffunction-sections",
+          "-fdata-sections"]
+[platform.switch.defines]
+__SWITCH__ = ""
+KREISEL_NO_PLUGIN_LOAD = ""
+KREISEL_LIBRETRO_SWITCH = "1"          # the "switch" profile: 640 x 360, its own layouts, 2 x on its 1280 x 720
+KREISEL_RTPMIDI = "1"                  # MIDI over Wi-Fi: an RTP-MIDI partner on 5004 / 5005, Bonjour-announced (kr_rtpmidi.c, kr_mdns.c; no MIDI driver in RetroArch for libnx)
+K_FX_POOL_BYTES = "1572864u"           # the inserts' room: sixteen slots, a 1 s delay in each (88 KB)
+K_SYS_VOICES = "32"                    # the voices of all the tracks together (8 x 6 would be 48)
+K_TRACKS = "8"                         # eight tracks (the FM-1 and the desktop: four, the default). A song opens on a device
+                                       # of as many tracks or more, not on one of fewer (K_SONG_ERR_TRACKS)
+
+# The browser: the screen's module (no audio host: the sound runs in the worklet's) and the worklet's.
+[platform.web]
+groups = ["core", "fx", "ui"]
+sources = ["platforms/web/kreisel_web.c"]
+profile = "handheld"
+[platform.web_audio]
+groups = ["core", "audio", "fx"]
+sources = ["platforms/web/kreisel_audio_web.c"]
+
+# The M-VAVE FM-1 (fm1_main.c is built apart, with the board support's include paths).
+[platform.fm1]
+groups = ["core", "audio", "fx", "ui"]
+sources = ["platforms/fm1hw/fm1_rt.c"]
+profile = "fm1"
+[platform.fm1.defines]
+K_FX_POOL_BYTES = "40960"          # the inserts' room (a 0.27 s delay is 24 KB)
+K_SYS_VOICES = "16"                # the voices of the four tracks together (4 x 6 would be 24; the load guard lowers it further)
+PD_DLY_MAX_SAMPLES = "12000u"
+KREISEL_CURVE_W = "232"
+KREISEL_CURVE_H = "120"
+KREISEL_NO_LIBM = ""               # no FPU, no libm: the project's own float functions
+KREISEL_BITMAP_FONT = ""
+K_MUL_OUTLINE = "1"                # 64-bit products out of line: the CPU erratum (src/kreisel_mul.h)
+
+# The M5Stack CoreS3 (ESP32-S3 at 240 MHz, two cores, a single-precision FPU, 512 KB RAM and 8 MB PSRAM; ESP-IDF 5.5 in Docker):
+# platforms/cores3/build.sh. The UI on core 0, the audio on core 1 at 44642 Hz; the inserts' room in PSRAM (main/linker.lf).
+[platform.cores3]
+groups = ["core", "audio", "fx", "ui", "store_file"]
+sources = ["platforms/cores3/main/cores3_main.c", "platforms/cores3/main/cores3_hw.c"]
+profile = "cores3"
+[platform.cores3.defines]
+KREISEL_NO_PLUGIN_LOAD = ""
+K_TRACKS = "4"                         # four tracks, as the FM-1 (a song from the FM-1 or the desktop opens here)
+K_SYS_VOICES = "16"                    # the voices of the four tracks together (4 x 6 would be 24; the load guard lowers it further)
+K_FX_POOL_BYTES = "786432u"            # the inserts' room, in PSRAM: eight slots, a 1 s delay in each (88 KB)
+KREISEL_CORES3_BENCH = "1"             # at power-on: every track's voices held a second, timed, on the log

@@ -1,0 +1,401 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MPL-2.0
+     Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kreisel FM-1</title>
+<style>
+  :root { --s: 1; --bg:#111; --surf:#1a1a1a; --text:#eee; --accent:#f80; --mid:#999; --dim:#666; --line:#333; --raise:#2a2a2a; --key:#ddd; --edge:#333; --ink:#111; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans-serif; -webkit-user-select: none; user-select: none; }
+  header { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 14px; margin: 0 8px 0 0; font-weight: 600; }
+  label { color: var(--mid); display: inline-flex; gap: 6px; align-items: center; }
+  select, button, input { font: inherit; color: var(--text); background: var(--raise); border: 1px solid var(--edge); border-radius: 6px; padding: 3px 8px; }
+  button { cursor: pointer; }
+  main { padding: 16px; overflow-x: auto; }
+  /* the stage: the device (1020 x 612 dp, drawn after the FM-1's own layout) or, for any other profile, the screen alone.
+   * Everything inside is placed in dp: calc(var(--s) * n px). */
+  .stage { position: relative; }
+  .stage.fm1 { width: calc(var(--s) * 1020px); height: calc(var(--s) * 612px); background: #1c1c1e; border-radius: calc(var(--s) * 28px);
+               box-shadow: 0 0 0 calc(var(--s) * 2px) #2c2c2f inset; touch-action: none; }
+  #screen { image-rendering: pixelated; touch-action: none; background: var(--surf); }
+  .stage.fm1 #screen { z-index: 1; position: absolute; left: calc(var(--s) * 265px); top: calc(var(--s) * 46px); border-radius: calc(var(--s) * 3px); }
+  .stage:not(.fm1) .c, .stage:not(.fm1) .lab { display: none; }
+  /* the CardputerZero (84 x 54 mm): 720 x 463 dp, the screen 320 x 170; the keys of the author's flat mockup */
+  .stage.zero { width: calc(var(--s) * 720px); height: calc(var(--s) * 463px); background: #dededb; border: calc(var(--s) * 2px) solid #a5a5a3; border-radius: calc(var(--s) * 14px); touch-action: none; }
+  .stage.zero #screen { z-index: 1; position: absolute; left: calc(var(--s) * 200px); top: calc(var(--s) * 21.5px); }
+  .zc { position: absolute; left: calc(var(--s) * var(--x) * 1px); top: calc(var(--s) * var(--y) * 1px); width: calc(var(--s) * var(--w) * 1px); height: calc(var(--s) * var(--h) * 1px); }
+  .stage:not(.zero) .zc { display: none; }
+  .zbezel { background: #44494b; border-radius: calc(var(--s) * 6px); }
+  .zpower { background: #dd745f; border-radius: calc(var(--s) * 3px); }
+  .znav { background: #747b7b; border-radius: 50%; cursor: pointer; display: grid; place-items: center; color: #e8e8e8; font-size: calc(var(--s) * 7px); }
+  .zkey { background: #383d3f; color: #f1f1f1; border-radius: calc(var(--s) * 6px); display: grid; place-items: center; font-size: calc(var(--s) * 13px); font-weight: 500; cursor: pointer; }
+  .zkey.special { background: #596164; font-size: calc(var(--s) * 11px); }
+  .zkey.down, .znav.down { background: var(--accent); color: #fff; }
+  .c { position: absolute; left: calc(var(--s) * var(--x) * 1px); top: calc(var(--s) * var(--y) * 1px); width: calc(var(--s) * var(--w) * 1px); height: calc(var(--s) * var(--h) * 1px); }
+  .tray { background: #121213; border-radius: calc(var(--s) * 14px); }
+  .bezel { background: #050506; border-radius: calc(var(--s) * 10px); }
+  .lab { position: absolute; left: calc(var(--s) * (var(--x) - 60) * 1px); top: calc(var(--s) * var(--y) * 1px); width: calc(var(--s) * 120px); text-align: center; color: #c9c9cd; font-size: calc(var(--s) * 11px); letter-spacing: .04em; pointer-events: none; }
+  .knob { border-radius: 50%; background: radial-gradient(circle at 35% 30%, #3a3a3d, #1a1a1c 70%); box-shadow: 0 0 0 calc(var(--s) * 2px) #0b0b0c; cursor: ns-resize; }
+  .knob i { position: absolute; left: 50%; top: 50%; width: calc(var(--s) * 3px); height: 46%; background: #fff; border-radius: 2px; transform-origin: 50% 0; transform: translateX(-50%) rotate(calc(180deg + var(--a, 0rad))); }
+  .knob:hover { filter: brightness(1.25); }
+  .btn { background: #2b2b2e; border-radius: calc(var(--s) * 8px); display: grid; place-items: center; text-align: center; white-space: pre; line-height: 1.15;
+         font-size: calc(var(--s) * 12px); color: #f2f2f4; cursor: pointer; box-shadow: 0 calc(var(--s) * 2px) 0 #0c0c0d; }
+  .btn.off { color: #8e8e93; cursor: default; }
+  .btn.live { background: #fff4d6; color: #1d1d1f; }
+  .btn.down { transform: translateY(calc(var(--s) * 1px)); box-shadow: none; background: #4a4a4e; }
+  .btn.live.down { background: #e8dcb8; }
+  .key { background: #0c0c0d; border-radius: calc(var(--s) * 26px); box-shadow: 0 0 0 calc(var(--s) * 1.5px) #3a3a3e inset; cursor: pointer; }
+  .key::before { content: ""; position: absolute; left: 50%; top: 16%; width: calc(var(--s) * 5px); height: 42%; margin-left: calc(var(--s) * -2.5px); border-radius: 3px; background: #3a3a3c; }
+  .key.on::before { background: #f2f2f4; box-shadow: 0 0 calc(var(--s) * 6px) rgba(255,255,255,.55); }
+  .key.down { background: #2a2a2d; }
+  .key span { position: absolute; left: 0; right: 0; bottom: 14%; text-align: center; color: #d6d6d8; font-size: calc(var(--s) * 10px); pointer-events: none; }
+  details { margin: 0 16px 16px; }
+  summary { cursor: pointer; color: var(--mid); }
+  .feel { display: grid; grid-template-columns: max-content 180px 56px; gap: 6px 12px; padding-top: 8px; align-items: center; }
+  .feel output { color: var(--text); text-align: right; font-variant-numeric: tabular-nums; }
+  #count { font-variant-numeric: tabular-nums; color: var(--text); }
+  .hint { color: var(--dim); padding: 0 16px 16px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Kreisel</h1>
+  <label>profile <select id="profile"></select></label>
+  <label>fit <input id="fit" type="checkbox" checked></label>
+  <label>scale <input id="scale" type="range" min="0.25" max="3" step="0.05" value="1"></label>
+  <label>battery <select id="battery"><option value="-1">none</option><option value="4">4</option><option value="3">3</option><option value="2">2</option><option value="1">1</option><option value="0">0</option><option value="c">charging</option></select></label>
+  <label>actions <span id="count">0</span> <button id="reset">reset</button></label>
+</header>
+<main>
+  <div class="stage fm1" id="stage"><canvas id="screen"></canvas></div>
+</main>
+<details open>
+  <summary>feel</summary>
+  <div class="feel" id="feel"></div>
+</details>
+<p class="hint">Drag a knob up or down (shift: finer), or use the wheel over it. Hold a page button for its list. Keys 1&ndash;4 turn KNOB1&ndash;4
+(shift: back), F1&ndash;F5 are the page buttons. As the FM-1 has no D-pad and no touch screen, it has no cursor keys: <kbd>,</kbd> <kbd>.</kbd> stand in
+for SELECT (the cursor; with <kbd>Home</kbd> held, the track) and <kbd>;</kbd> <kbd>'</kbd> for ALGORITHM (the engine, or the effect on FX), and the picture takes no clicks; the other profiles take arrows, Enter, Tab and clicks as their
+inputs allow.</p>
+<script src="dist/kreisel_audio.js"></script>
+<script src="dist/kreisel.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const store = { get(k, d) { try { const v = localStorage.getItem('kreisel.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+                set(k, v) { try { localStorage.setItem('kreisel.' + k, JSON.stringify(v)); } catch (e) {} } };
+
+(typeof KreiselModule === 'undefined' ? Promise.reject(new Error('no kreisel.js')) : KreiselModule()).then(M => {
+  const f = {};
+  const fn = (name, ret, args) => f[name] = M.cwrap('kw_' + name, ret, args);
+  fn('init', 'number', ['number', 'number']); fn('profile_count', 'number', []); fn('profile_name', 'number', ['number']);
+  fn('profile_knobs', 'number', ['number']); fn('profile_input', 'number', ['number']); fn('set_profile', 'number', ['number']); fn('set_theme', null, ['number']);
+  fn('w', 'number', []); fn('h', 'number', []); fn('frame', 'number', ['number']); fn('rgba', 'number', []);
+  fn('action', null, ['number', 'number', 'number', 'number']); fn('pointer', null, ['number', 'number', 'number']);
+  fn('page_group', 'number', []); fn('playing', 'number', []); fn('recording', 'number', []); fn('step', 'number', ['number']);
+  fn('action_id', 'number', ['number']); fn('group_id', 'number', ['number']); fn('color', 'number', ['number']);
+  fn('feel', null, ['number', 'number']); fn('battery', null, ['number', 'number']);
+  fn('app_ptr', 'number', []); fn('app_size', 'number', []); fn('take_note', 'number', []); fn('playhead', null, ['number']);
+
+  const A = {};   // the action numbers, by name
+  ['FOCUS_NEXT','FOCUS_PREV','UP','DOWN','LEFT','RIGHT','ACCEPT','BACK','PLAY','TRACK_DELTA','VALUE_DELTA','PARAM_DELTA',
+   'GROUP_DOWN','GROUP_UP','PAGE_MENU','SOUND_DELTA','MASTER_DELTA','OCTAVE_DELTA','STEP_TOGGLE','SAVE','REC','LANE_SELECT','KEY','HOME_DOWN','HOME_UP','SETTINGS','SELECT_DELTA','TYPE_DELTA'].forEach((n, i) => A[n] = f.action_id(i));
+  const G = [0, 1, 2, 3, 4, 5, 6, 7].map(i => f.group_id(i));   // SEQ GLO SYNTH ENV FX SONG LFO ARP
+  const now = () => Math.floor(performance.now()) >>> 0;
+  let S = 1;   // dp to CSS pixels: the device fits the window, or the slider says
+  const scale = () => S;
+
+  /* ---- the feel: numbers to turn by hand ---- */
+  const FEEL = [
+    { id: 'detent', label: 'drag dp per click', min: 2, max: 24, step: 1, def: 7 },
+    { id: 'step', label: 'value step per click', min: 1, max: 5, step: 1, def: 2 },
+    { id: 'open', label: 'card opens (ms)', min: 20, max: 400, step: 10, def: 90, wasm: 0 },
+    { id: 'close', label: 'card shuts (ms)', min: 40, max: 600, step: 10, def: 160, wasm: 1 },
+    { id: 'hold', label: 'card stays (ms)', min: 300, max: 3000, step: 100, def: 1300, wasm: 2 },
+  ];
+  const feel = {};
+  FEEL.forEach(p => {
+    feel[p.id] = store.get('feel2.' + p.id, p.def);
+    const row = document.createElement('div'); row.style.display = 'contents';
+    row.innerHTML = `<label>${p.label}</label><input type="range" min="${p.min}" max="${p.max}" step="${p.step}"><output></output>`;
+    const inp = row.querySelector('input'), out = row.querySelector('output');
+    const apply = v => { feel[p.id] = v; out.textContent = v; if (p.wasm !== undefined) f.feel(p.wasm, v); store.set('feel2.' + p.id, v); dirty = true; };
+    inp.value = feel[p.id]; inp.oninput = () => apply(+inp.value); $('feel').appendChild(row);
+    out.textContent = feel[p.id]; if (p.wasm !== undefined) f.feel(p.wasm, feel[p.id]);
+  });
+
+  /* ---- the screen ---- */
+  const cv = $('screen'), ctx = cv.getContext('2d'), stage = $('stage');
+  const IN = { KNOBS: 1, KEYS: 2, PAD: 4, TOUCH: 8, KEYBOARD: 16 };   // K_IN_*: a device is given the controls it has
+  let dirty = true, busy = true, count = 0, themeId = 0, inp = 0, isFm1 = true, isZero = false;
+  const bump = () => { count++; $('count').textContent = count; };
+  const send = (type, a = 0, b = 0, counted = true) => { f.action(type, a, b, now()); if (counted) bump(); dirty = true; audioPump(); };
+
+  /* ---- the sound: the audio host runs in an AudioWorklet as its own WebAssembly module (kreisel_audio_web.c, worklet.js).
+   * No SharedArrayBuffer: each pass the page posts the core's KApp bytes (when they changed) and the live notes the core
+   * queued; the worklet answers with the sample clock's step, which is the playhead. It starts on the first click or key. ---- */
+  const au = { ctx: null, node: null, ready: false, last: null };
+  function audioPump() {
+    const notes = [];
+    for (let n; (n = f.take_note()) >= 0;) notes.push([n >> 16, (n >> 8) & 255, n & 255]);   // always drained: the queue is small
+    if (!au.ready) return;
+    const cur = new Uint8Array(M.HEAPU8.buffer, f.app_ptr(), f.app_size());
+    let same = au.last !== null;
+    if (same) for (let i = 0; i < cur.length; i++) if (cur[i] !== au.last[i]) { same = false; break; }
+    if (same && !notes.length) return;
+    const msg = {}, tr = [];
+    if (!same) { au.last = cur.slice(); msg.app = au.last.buffer.slice(0); tr.push(msg.app); }
+    if (notes.length) msg.notes = notes;
+    au.node.port.postMessage(msg, tr);
+  }
+  async function audioStart() {
+    if (au.ctx || !window.AudioContext || !window.KREISEL_AUDIO_WASM || !window.AudioWorkletNode) return;
+    try {
+      au.ctx = new AudioContext({ latencyHint: 'interactive' });
+      const url = URL.createObjectURL(new Blob([window.KREISEL_WORKLET], { type: 'text/javascript' }));
+      await au.ctx.audioWorklet.addModule(url); URL.revokeObjectURL(url);
+      au.node = new AudioWorkletNode(au.ctx, 'kreisel', { numberOfInputs: 0, outputChannelCount: [2] });
+      au.node.port.onmessage = ({ data }) => {
+        if (data.ready) { au.ready = true; au.last = null; audioPump(); }
+        else if (data.error) console.warn('kreisel audio:', data.error);
+        else if ('step' in data && data.step >= 0) { f.playhead(data.step); dirty = true; }
+      };
+      au.node.connect(au.ctx.destination);
+      const b = atob(window.KREISEL_AUDIO_WASM), w = new Uint8Array(b.length);
+      for (let i = 0; i < b.length; i++) w[i] = b.charCodeAt(i);
+      au.node.port.postMessage({ wasm: w.buffer }, [w.buffer]);
+      await au.ctx.resume();
+    } catch (e) { console.warn('kreisel audio unavailable:', e); }
+  }
+  ['pointerdown', 'keydown'].forEach(t => addEventListener(t, () => { if (!au.ctx) audioStart(); else if (au.ctx.state === 'suspended') au.ctx.resume(); }, true));
+  function device() {   // the profile decides which inputs exist, and whether the FM-1's body is drawn
+    const sel = $('profile'), name = sel.options[sel.selectedIndex].text;
+    inp = f.profile_input(+sel.value); isFm1 = name === 'fm1'; isZero = name === 'zero';
+    stage.classList.toggle('fm1', isFm1); stage.classList.toggle('zero', isZero); cv.style.cursor = inp & IN.TOUCH ? 'pointer' : 'default';
+  }
+  function pickScale() {
+    const fit = $('fit').checked;
+    $('scale').disabled = fit;
+    if (!fit) { S = +$('scale').value; return; }
+    const w = isFm1 ? 1020 : isZero ? 720 : f.w(), h = isFm1 ? 612 : isZero ? 463 : f.h();
+    const room = document.documentElement.clientWidth - 32, top = stage.getBoundingClientRect().top + scrollY, tall = innerHeight - top - 16;
+    S = Math.max(0.25, Math.floor(Math.min(room / w, tall / h, isFm1 || isZero ? 2 : 4) * 20) / 20);
+    $('scale').value = S;
+  }
+  function size() {
+    pickScale();
+    const s = S;
+    cv.style.imageRendering = Number.isInteger(s) ? 'pixelated' : 'auto';   // smooth when the picture is not a whole multiple
+    document.documentElement.style.setProperty('--s', s);
+    cv.width = f.w(); cv.height = f.h();
+    cv.style.width = f.w() * s + 'px'; cv.style.height = f.h() * s + 'px';
+  }
+  function colors() {
+    const hex = i => '#' + (f.color(i) >>> 0).toString(16).padStart(6, '0');
+    const names = ['bg', 'surf', 'text', 'accent', 'mid', 'dim', 'line', 'raise', 'key', 'edge', 'ink'], st = document.documentElement.style;
+    names.forEach((n, i) => st.setProperty('--' + n, hex(i)));
+  }
+  function draw() {
+    busy = f.frame(now());
+    const w = f.w(), h = f.h(), p = f.rgba();
+    ctx.putImageData(new ImageData(new Uint8ClampedArray(M.HEAPU8.buffer, p, w * h * 4).slice(), w, h), 0, 0);
+    state(); audioPump();
+  }
+  function loop() { if (dirty || busy) { dirty = false; draw(); } requestAnimationFrame(loop); }
+
+  /* ---- the FM-1, laid out as the instrument is (dp: the screen is 240 x 240) ---- */
+  function place(el, cls, x, y, w, h) {
+    el.className = cls + ' c';
+    el.style.setProperty('--x', x); el.style.setProperty('--y', y); el.style.setProperty('--w', w); el.style.setProperty('--h', h);
+    stage.appendChild(el); return el;
+  }
+  const div = () => document.createElement('div');
+  function label(text, cx, top) {
+    const l = div(); l.className = 'lab'; l.textContent = text; l.style.setProperty('--x', cx); l.style.setProperty('--y', top); stage.appendChild(l);
+  }
+  place(div(), 'bezel', 257, 38, 256, 256);
+  place(div(), 'tray', 545, 169, 406, 142);    // the page buttons
+  place(div(), 'tray', 59, 259, 160, 43);      // OCT
+  place(div(), 'tray', 38, 349, 945, 221);     // the keys
+
+  const KN = [['MASTER', 82, 95], ['SELECT', 194, 95], ['PRESETS', 82, 203], ['ALGORITHM', 194, 203],
+              ['KNOB1', 576, 96], ['KNOB2', 690, 96], ['KNOB3', 804, 96], ['KNOB4', 920, 96]];
+  function knobAction(id, d, fine) {   // d: +1 up
+    const st = fine ? 1 : feel.step;
+    if (id === 0) send(A.MASTER_DELTA, d * st);
+    else if (id === 1) send(A.SELECT_DELTA, d);   // SELECT: the cursor; HOME held: the track
+    else if (id === 2) send(A.SOUND_DELTA, d);    // PRESETS: the user presets
+    else if (id === 3) send(A.TYPE_DELTA, d);     // ALGORITHM: the engine, or the effect in hand on FX
+    else send(A.PARAM_DELTA, id - 4, d * st);
+  }
+  KN.forEach(([name, cx, cy], i) => {
+    const R = 23, k = place(div(), 'knob', cx - R, cy - R, 2 * R, 2 * R);
+    k.innerHTML = '<i></i>'; label(name, cx, cy - 52);
+    let angle = 0, acc = 0, y0 = 0, drag = false;
+    const turn = (d, fine) => { angle += d * 0.35; k.style.setProperty('--a', angle + 'rad'); knobAction(i, d, fine); };
+    k.addEventListener('pointerdown', e => { drag = true; y0 = e.clientY; acc = 0; k.setPointerCapture(e.pointerId); e.preventDefault(); });
+    k.addEventListener('pointermove', e => {
+      if (!drag) return;
+      acc += y0 - e.clientY; y0 = e.clientY;
+      const per = feel.detent * (e.shiftKey ? 2 : 1) * scale();   // the feel is in dp; the pointer moves in pixels
+      while (Math.abs(acc) >= per) { const d = acc > 0 ? 1 : -1; acc -= d * per; turn(d, e.shiftKey); }
+    });
+    const up = () => { drag = false; };
+    k.addEventListener('pointerup', up); k.addEventListener('pointercancel', up);
+    k.addEventListener('wheel', e => { e.preventDefault(); turn(e.deltaY < 0 ? 1 : -1, e.shiftKey); }, { passive: false });
+  });
+
+  const buttons = [];
+  function button(text, kind, cx, cy, w, h) {
+    const b = place(div(), 'btn', cx - w / 2, cy - h / 2, w, h);
+    b.textContent = text;
+    const usable = kind !== -1;
+    if (!usable) b.classList.add('off');
+    b.addEventListener('pointerdown', e => {
+      if (!usable) return;
+      b.classList.add('down'); b.setPointerCapture(e.pointerId); e.preventDefault();
+      if (typeof kind === 'number') send(A.GROUP_DOWN, kind);
+      else if (kind === 'back') send(A.HOME_DOWN);   // HOME
+      else if (kind === 'save') send(A.SAVE); else if (kind === 'play') send(A.PLAY); else if (kind === 'rec') send(A.REC);
+      else if (kind === 'oct-') send(A.OCTAVE_DELTA, -1); else if (kind === 'oct+') send(A.OCTAVE_DELTA, 1);
+    });
+    const rel = () => { if (!b.classList.contains('down')) return; b.classList.remove('down'); if (typeof kind === 'number') send(A.GROUP_UP, kind, 0, false); else if (kind === 'back') send(A.HOME_UP); };
+    b.addEventListener('pointerup', rel); b.addEventListener('pointercancel', rel);
+    buttons.push({ b, kind });
+  }
+  [[['FX', G[4]], ['SEL', G[2]], ['ENV', G[3]], ['LFO', G[6]], ['EDIT', G[5]], ['GLO', G[1]]],
+   [['HOME', 'back'], ['SAVE', 'save'], ['ARP', G[7]], ['SEQ', G[0]], ['PLAY\nSTOP', 'play'], ['REC', 'rec']]].forEach((row, r) =>
+    row.forEach(([text, kind], c) => button(text, kind, 589 + c * 64.4, r ? 271 : 209, 53, 50)));
+  button('OCT-', 'oct-', 97, 281, 55, 34); button('OCT+', 'oct+', 183, 281, 55, 34);
+
+  // the keys: 16 in the lower row (the steps), 11 in the upper (OP1 .. POLY, no meaning here yet), each after a lower key
+  const keys = [], BLACK_AFTER = [0, 1, 2, 4, 5, 7, 8, 9, 11, 12, 14], UPPER = ['OP1', 'OP2', 'OP3', 'OP4', 'OP5', 'OP6', 'PIT', 'GLO', 'MONO', 'POLY', ''];
+  function key(i, cx, cy, text) {
+    const k = place(div(), 'key', cx - 25.5, cy - 45.5, 51, 91);
+    if (text) { const s = document.createElement('span'); s.textContent = text; k.appendChild(s); }
+    k.addEventListener('pointerdown', e => { k.classList.add('down'); k.setPointerCapture(e.pointerId); e.preventDefault(); send(A.KEY, i, 1); });
+    const rel = () => { if (k.classList.contains('down')) send(A.KEY, i, 0); k.classList.remove('down'); };
+    k.addEventListener('pointerup', rel); k.addEventListener('pointercancel', rel);
+    keys.push(k);
+  }
+  for (let i = 0; i < 16; i++) key(i, 88 + i * 57, 506, '');
+  BLACK_AFTER.forEach((w, j) => key(16 + j, 88 + (w + 0.5) * 57, 409, UPPER[j]));
+  function state() {   // what the device shows of the app
+    const g = f.page_group();
+    buttons.forEach(({ b, kind }) => b.classList.toggle('live', typeof kind === 'number' ? kind === g : kind === 'play' ? !!f.playing() : kind === 'rec' && !!f.recording()));
+    keys.forEach((k, i) => k.classList.toggle('on', !!f.step(i)));
+  }
+
+  /* ---- the CardputerZero: the flat mockup's parts, placed in dp. Which key does what is provisional: the device has HOME
+   * and NEXT buttons and a 46-key QWERTY (only the up arrow is drawn in the mockup; the other arrows are unverified) ---- */
+  function zplace(el, cls, x, y, w, h) {
+    el.className = cls + ' zc';
+    el.style.setProperty('--x', x); el.style.setProperty('--y', y); el.style.setProperty('--w', w); el.style.setProperty('--h', h);
+    stage.appendChild(el); return el;
+  }
+  zplace(div(), 'zbezel', 194, 15.5, 332, 182);
+  zplace(div(), 'zpower', 621, 22, 45, 20);
+  const zdown = new Map();   // label -> its element
+  function zpress(label, ctrl) {   // what a key (or its physical twin) does
+    const n = { W: A.UP, S: A.DOWN, A: A.LEFT, D: A.RIGHT, '↵': A.ACCEPT, ESC: A.BACK, DEL: A.BACK, TAB: A.PAGE_MENU, SPACE: A.PLAY, R: A.REC }[label];
+    if (n !== undefined) { send(n); return true; }
+    if (label === 'Q' || label === 'E') { send(A.TRACK_DELTA, label === 'Q' ? -1 : 1); return true; }
+    if (label === 'Z' || label === 'X') { send(A.OCTAVE_DELTA, label === 'Z' ? -1 : 1); return true; }
+    if (label === ',' || label === '.') { send(A.VALUE_DELTA, label === ',' ? -5 : 5); return true; }
+    if (label >= '1' && label <= '4') { send(A.PARAM_DELTA, +label - 1, ctrl ? -5 : 5); return true; }
+    return false;
+  }
+  function zbutton(label, x, y, act) {
+    const b = zplace(div(), 'znav', x, y, 31, 31); b.textContent = label;
+    b.addEventListener('pointerdown', e => { b.classList.add('down'); b.setPointerCapture(e.pointerId); e.preventDefault(); act(); });
+    const rel = () => b.classList.remove('down'); b.addEventListener('pointerup', rel); b.addEventListener('pointercancel', rel);
+  }
+  zbutton('HOME', 601.5, 160, () => send(A.BACK)); zbutton('NEXT', 655.5, 160, () => send(A.FOCUS_NEXT));
+  [['ESC','1','2','3','4','5','6','7','8','9','0'], ['TAB','Q','W','E','R','T','Y','U','I','O','P'],
+   ['↑','A','S','D','F','G','H','J','K','L','↵','DEL'], ['FN','CTRL','Z','X','C','V','B','N','M',',','.','SPACE']].forEach((row, r) => {
+    const gap = 5.4, total = 676.8 - gap * (row.length - 1), weight = row.reduce((t, l) => t + (l === 'SPACE' ? 1.5 : 1), 0);
+    let x = 21.6;
+    row.forEach(label => {
+      const w = total * (label === 'SPACE' ? 1.5 : 1) / weight, k = zplace(div(), 'zkey' + (['ESC','TAB','DEL','FN','CTRL'].includes(label) ? ' special' : ''), x, 222.5 + r * 58.5, w, 51.5);
+      k.textContent = label; zdown.set(label, k);
+      k.addEventListener('pointerdown', e => { k.classList.add('down'); k.setPointerCapture(e.pointerId); e.preventDefault(); zpress(label, false); });
+      const rel = () => k.classList.remove('down'); k.addEventListener('pointerup', rel); k.addEventListener('pointercancel', rel);
+      x += w + gap;
+    });
+  });
+
+  /* ---- the screen's pointer and the keyboard ---- */
+  cv.addEventListener('pointerdown', e => {
+    if (!(inp & IN.TOUCH)) return;   // the FM-1 has no touch screen: the picture is not a pointer target
+    const r = cv.getBoundingClientRect(), s = r.width / cv.width;
+    f.pointer(Math.floor((e.clientX - r.left) / s), Math.floor((e.clientY - r.top) / s), now()); bump(); dirty = true; e.preventDefault();
+  });
+  // lower row (steps 1..16): A S D F G H J K L, then Z X C V B N M; upper row (11 keys): Q W E R T Y U I O P [
+  const KEYMAP = {}, pkeys = new Map();
+  'KeyA KeyS KeyD KeyF KeyG KeyH KeyJ KeyK KeyL KeyZ KeyX KeyC KeyV KeyB KeyN KeyM'.split(' ').forEach((c, i) => KEYMAP[c] = i);
+  'KeyQ KeyW KeyE KeyR KeyT KeyY KeyU KeyI KeyO KeyP BracketLeft'.split(' ').forEach((c, i) => KEYMAP[c] = 16 + i);
+  addEventListener('keyup', e => { if (pkeys.has(e.code)) { const id = pkeys.get(e.code); pkeys.delete(e.code); keys[id].classList.remove('down'); send(A.KEY, id, 0); } });
+  addEventListener('blur', () => { pkeys.forEach((id) => { keys[id].classList.remove('down'); send(A.KEY, id, 0); }); pkeys.clear(); });
+  const FKEY = { F1: 0, F2: 1, F3: 2, F4: 3, F5: 4 }, held = new Set();
+  addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.repeat) return;
+    const nav = inp & (IN.PAD | IN.KEYBOARD), knobs = inp & IN.KNOBS;
+    if (isZero) {   // the Zero has no cursor keys: its keys are the device's, and WASD move the cursor
+      if (e.metaKey) return;
+      const label = e.key.length === 1 ? e.key.toUpperCase() : { Enter: '↵', Backspace: 'DEL', Escape: 'ESC', Tab: 'TAB' }[e.key] || '';
+      if (label && zdown.has(label) && zpress(label, e.ctrlKey)) { const k = zdown.get(label); k.classList.add('down'); setTimeout(() => k.classList.remove('down'), 120); e.preventDefault(); }
+      return;   // an arrow key does nothing
+    }
+    if (inp & IN.KEYS && !e.ctrlKey && !e.metaKey && !e.altKey && e.code in KEYMAP && !pkeys.has(e.code)) {   // the FM-1's keys on the home rows
+      const id = KEYMAP[e.code]; pkeys.set(e.code, id); keys[id].classList.add('down'); send(A.KEY, id, 1); e.preventDefault(); return;
+    }
+    if (e.key in FKEY) { if (knobs) { held.add(e.key); send(A.GROUP_DOWN, G[FKEY[e.key]]); e.preventDefault(); } return; }   // stand-ins for page buttons
+    // a D-pad or keyboard moves a cursor. A device with only knobs has no cursor keys at all: its keys stand in for
+    // the knobs, SELECT (the track) on , and . and ALGORITHM (the focus) on ; and '
+    const m = nav ? { ArrowUp: A.UP, ArrowDown: A.DOWN, ArrowLeft: A.LEFT, ArrowRight: A.RIGHT, Enter: A.ACCEPT, Backspace: A.BACK, Escape: A.BACK, ' ': A.PLAY, Tab: e.shiftKey ? A.FOCUS_PREV : A.FOCUS_NEXT }[e.key]
+                  : knobs ? { Backspace: A.BACK, Escape: A.BACK, ' ': A.PLAY }[e.key] : undefined;
+    if (m !== undefined) { send(m); e.preventDefault(); return; }
+    if (knobs && !nav && (e.key === ',' || e.key === '.')) { send(A.SELECT_DELTA, e.key === ',' ? -1 : 1); e.preventDefault(); return; }
+    if (knobs && !nav && (e.key === ';' || e.key === "'")) { send(A.TYPE_DELTA, e.key === ';' ? -1 : 1); e.preventDefault(); return; }
+    if (knobs && e.key >= '1' && e.key <= '4') send(A.PARAM_DELTA, +e.key - 1, e.shiftKey ? -5 : 5);
+  });
+  addEventListener('keyup', e => { if (held.delete(e.key)) send(A.GROUP_UP, G[FKEY[e.key]], 0, false); });
+  addEventListener('keydown', e => { if (e.key === 'Home' && !e.repeat && isFm1) { send(A.HOME_DOWN); e.preventDefault(); } });   // HOME, to hold
+  addEventListener('keyup', e => { if (e.key === 'Home' && isFm1) { send(A.HOME_UP); e.preventDefault(); } });
+
+  /* ---- the header ---- */
+  const sel = $('profile');
+  for (let i = 0; i < f.profile_count(); i++) sel.add(new Option(M.UTF8ToString(f.profile_name(i)), i));
+  const saved = store.get('profile', 'fm1');
+  f.init(0, themeId);
+  for (let i = 0; i < sel.options.length; i++) if (sel.options[i].text === saved) sel.value = i;
+  f.set_profile(+sel.value);
+$('scale').value = store.get('scale3', 1); $('fit').checked = store.get('fit', true);
+  sel.onchange = () => { f.set_profile(+sel.value); device(); store.set('profile', sel.options[sel.selectedIndex].text); size(); dirty = true; };
+  $('scale').oninput = e => { store.set('scale3', +e.target.value); size(); };
+  $('fit').onchange = e => { store.set('fit', e.target.checked); size(); };
+  addEventListener('resize', size);
+  $('battery').onchange = e => { const v = e.target.value; f.battery(v === 'c' ? 3 : +v, v === 'c' ? 1 : 0); dirty = true; };
+  $('reset').onclick = () => { count = 0; $('count').textContent = 0; };
+  /* ---- SAVE's slots, kept in this browser (localStorage, base64): the core writes, the page keeps ---- */
+  fn('store_slot', 'number', ['number', 'number']); fn('store_cap', 'number', []); fn('store_put', null, ['number', 'number', 'number']); fn('store_start', 'number', ['number']);
+  const b64 = u => { let s = ''; for (let i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s); };
+  const unb64 = t => { const s = atob(t), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
+  [[0, 6], [1, 24]].forEach(([k, n]) => { for (let i = 0; i < n; i++) {
+    const t = store.get('slot.' + k + '.' + i, null);
+    if (!t) continue;
+    try { const u = unb64(t); if (u.length <= f.store_cap()) { M.HEAPU8.set(u, f.store_slot(k, i)); f.store_put(k, i, u.length); } } catch (e) {}
+  } });
+  M.kreiselStored = (k, i, bytes, latest) => { if (bytes) store.set('slot.' + k + '.' + i, b64(bytes)); else { try { localStorage.removeItem('kreisel.slot.' + k + '.' + i); } catch (e) {} } store.set('latest', latest); };
+  f.store_start(store.get('latest', -1));
+  device(); f.set_theme(themeId); colors(); size(); draw(); draw(); loop();   // the first frame places the focus rectangles
+}).catch(e => {
+  $('stage').className = 'stage'; $('stage').innerHTML = '<p style="padding:16px;color:#f88">Could not start (' + e.message + '). Build it with platforms/web/build.sh, then open dist/standalone.html, or serve this folder (python3 -m http.server) and open index.html over http.</p>';
+});
+</script>
+</body>
+</html>
