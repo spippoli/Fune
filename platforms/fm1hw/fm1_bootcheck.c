@@ -6,9 +6,9 @@
  * Two things, both read-only:
  *  - the boot area: the flash header and its first record (each ENC 0xFFFF, CRC16), the boot container at 0xA0 (its header
  *    and payload each ciphered from their own start, as ota.c's ota_boot_valid reads a package's), the payload's CRC16
- *    computed over all of it. The container must be sound and not m-bootloader's ("AC79BLID" at payload +0x40); whether it
- *    is one of the stock ones Fune knows (BOOT_STOCK) is reported, not required. The flash header's app_dir_head must be
- *    at 0x4000.
+ *    computed over all of it. The container must be sound and, if m-bootloader's ("AC79BLID" at payload +0x40), built for
+ *    the FM-1 ("fm1" after it, as ota_boot_valid takes it); whether it is one of the stock ones Fune knows (BOOT_STOCK) is
+ *    reported, not required. The flash header's app_dir_head must be at 0x4000.
  *  - the mapping: Fune's XIP window must start at flash 0x4000 (FM1_XIP, which the store and the plugins assume). The
  *    plain (unencrypted) window is compared with the flash read directly at a few places that a unit has filled (the
  *    Bluetooth MAC, song 1, the key and MAC sector); a loader that maps Fune from elsewhere shows other bytes there.
@@ -18,7 +18,7 @@
 typedef struct {
     uint8_t hdr_ok;      /* the flash header and its boot record read right (CRCs) */
     uint8_t cont_ok;     /* the boot container's header and payload CRCs right */
-    uint8_t other_bl;    /* a bootloader that names itself (m-bootloader: "AC79BLID") */
+    uint8_t other_bl;    /* a bootloader that names itself and not the FM-1 (m-bootloader: "AC79BLID" + its board) */
     uint8_t stock;       /* the container is one of BOOT_STOCK */
     uint8_t mapped;      /* 1: XIP starts at 0x4000; 0: it does not; 2: could not tell (the sampled bytes all 0xFF) */
     uint8_t verdict;     /* BOOT_OK, or why not */
@@ -78,7 +78,8 @@ static void boot_inspect(BootInfo *bi)
             }
             k = ota_jl_enc_k(b + h, n - h, k);
             pcrc = ota_crc16(b + h, n - h, pcrc);
-            if (!i && ota_memeq(b + 16 + 0x40, (const uint8_t *)"AC79BLID", 8))
+            if (!i && ota_memeq(b + 16 + 0x40, (const uint8_t *)"AC79BLID", 8) &&
+                !ota_memeq(b + 16 + 0x48, (const uint8_t *)"fm1", 4))
                 bi->other_bl = 1;
         }
         bi->pcrc = (uint16_t)pcrc;
