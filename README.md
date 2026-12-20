@@ -2,6 +2,9 @@
 
 A small music studio for multiple platforms
 
+Fune is Hügelton's successor to [Felucca](https://github.com/hugelton/Felucca), the custom firmware for the
+M-VAVE FM-1. It also runs on the other platforms in the table below.
+
 <a href="https://hugelton.itch.io/fune"><img src="docs/images/itch-badge.svg" alt="Available on itch.io" height="40"></a>
 
 ![Fune on the M-VAVE FM-1 and the M5Stack Cardputer Zero](docs/images/screens.png)
@@ -26,6 +29,14 @@ A small music studio for multiple platforms
 | M5Stack CoreS3 (ESP32-S3) | Tested, an older version: [branch esp32-s3](https://github.com/hugelton/Fune/tree/esp32-s3) |
 | ESP32-P4 | Planned |
 
+## Coming from Felucca?
+
+- Fune is a separate project: a small music studio for multiple platforms, not a new version of the Felucca firmware.
+- Fune is currently not compatible with Felucca: songs, presets and plugins do not currently carry over.
+- **Before switching to Fune**, save a full backup of your Felucca work with the [Felucca web editor](https://hugelton.github.io/Felucca/webapp/editor/) (BACKUP > Save).
+- [Felucca 1.x](https://github.com/hugelton/Felucca) stays available as Legacy (bug fixes as needed), from the [Felucca web installer](https://hugelton.github.io/Felucca/).
+- **To return to Felucca**: put M-VAVE's official firmware back with their updater, then install Felucca 1.x with the [Felucca web installer](https://hugelton.github.io/Felucca/). Restore the backup from the Felucca web editor (BACKUP > Restore).
+
 ## Features
 
 - **Sequencer**: 16 steps, four patterns a track; a piano roll, a step grid, drum lanes and a tracker view; per-step value locks,
@@ -45,7 +56,7 @@ A small music studio for multiple platforms
 
 - Fune runs only with M-VAVE's own (stock) bootloader. On a modified bootloader it refuses to write anything.
 - It has been tested on FM-1 units with the earlier flash chip only; units with the newer chip should work but are untested.
-- Fune is not compatible with Felucca or the custom firmwares derived from it: songs, presets and plugins do not carry over.
+- Fune is currently not compatible with Felucca or the custom firmwares derived from it: songs, presets and plugins do not currently carry over.
 - To go back, install M-VAVE's official firmware with their updater.
 
 ## Build
