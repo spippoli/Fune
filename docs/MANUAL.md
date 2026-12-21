@@ -60,6 +60,7 @@ The top line of the screen shows:
   are silent; while SEQ is held the black keys light the lanes that sound. Lane mutes are not saved with the song.
 - **Scenes**: GLO held + a white key (see *Scenes and the song*).
 - **TRACKS** (in the page menu on a computer) lists the tracks one above another.
+- **A song of more tracks** than this device plays opens on the tracks it has. The others are kept, silent, and written back when the song is saved. The mixer tools list **Drop** while any are kept: the track number, then apply, removes that one.
 
 ## Playing and recording
 
@@ -79,8 +80,8 @@ The top line of the screen shows:
 A synth track holds 64 notes over its four patterns. When 8 or fewer are left, ROLL and STEP show a note and the count in
 the picture's corner; a note that does not fit is refused with a shaking balloon (a note and 0).
 
-SEQ opens ROLL. Each further press moves on: ROLL, then STEP, then the tracker view, then ROLL again. On a drum track the
-turn is DRUM, then the tracker view.
+SEQ opens ROLL. Each further press moves on: ROLL, then STEP, then MOTION, then the tracker view, then ROLL again. On a drum track the
+turn is DRUM, then MOTION, then the tracker view.
 
 - **ROLL** is a piano roll. SELECT moves through the steps and the notes of a chord. K1–K4 set the note's time, pitch, length and
   velocity. Time moves the note in twelfths of a step, a twelfth a detent (a fast turn crosses several); the card shows the step and the twelfths off it
@@ -107,6 +108,7 @@ turn is DRUM, then the tracker view.
     With the setting Velocity on Keys, a hard hit while recording goes in as Hard.
   - A song holds 128 locks and 32 drum hits off their time or struck again. When 8 or fewer are left, a lock and the count
     show in the picture's corner (red at 0); a full pool refuses a new one and keeps every one it has.
+- **MOTION** lists the track's motion events and locks of the pattern in hand. An event (AU) sets a value at its step and holds it until the next event of that value. A lock (LK) lasts its step only. The pattern starts again from the sound's own value. SELECT picks a row. The cards are STEP, PARM, VAL and PLAY: K1 moves the step, K2 the value's name, K3 the number, K4 turns Play off or on for the track. A lock row takes K3 and OK only. OK deletes the row, or adds an event on the last row. ALGORITHM clears the pattern's motion events and leaves the locks. Arm REC and turn a knob while the pattern plays: the move is written at the step playing, and the sound's own value comes back when recording or playback stops. A song holds 64 events. A save that no longer fits the FM-1 slot is refused.
 - **The tracker view** shows the same notes as a table: a row per step, a column per track.
   - SELECT moves through the rows (steps), as on ROLL. K1 moves between columns (tracks), on the same row.
   - The keys write a note into the row.
@@ -170,6 +172,7 @@ The synth pages are Sound (the SEL button; the FM-1's screen says SYNTH), EDIT, 
 | Organ | nine drawbars, rotary, percussion and click; it plays as a gate (no envelope pages) |
 | Digital | two FM operators |
 | Formant | a sung vowel (three formants, a glide from one vowel to another), with a moving vocal tract on its page; on every device, the FM-1 too |
+| FM6 | six FM operators and 32 algorithms. OP picks the operator; RATIO, LEVL, ATK and REL are that operator's. A track plays at most three voices |
 | Drum | eight lanes of synthesised pieces (and three samples) |
 | Sampler | a WAV file across the keys or in slices, and recording (on a computer and the Cardputer Zero, not the FM-1) |
 | Granular | the Sampler's files as a cloud of grains (the same devices) |
@@ -180,7 +183,9 @@ are 24 user preset slots.
 
 **ARP** opens the arpeggiator: Mode, Rate, Oct, Gate and, SELECT past Gate, **Hold**: on, the keys you let go keep the arp
 going; keys played after all were let go start a new set; turning Hold or the arp off, or stopping, lets them go. ARP again opens **SCL**, the scale: ROOT, SCL (the scale), QNT and TRN (semitones, moving
-the keys and MIDI in). QNT says how the scale plays:
+the keys and MIDI in). SCL again opens **CHORD**: CHRD Off, or a chord on each key (the scale's triad or seventh, or a fixed shape), and VOIC how it is stacked. A voice that is not Poly plays the root alone.
+
+**LFO** again opens **LFO 2** (Rate, Wave, Sync, Fade, and where it goes) and again **MOD**, four slots of a source, a destination and an amount. **EDIT** again opens **VOICE**: Poly, Mono, Legato or Unison, and Glide. QNT says how the scale plays:
 
 | QNT | The keys and MIDI in | The steps |
 | --- | --- | --- |

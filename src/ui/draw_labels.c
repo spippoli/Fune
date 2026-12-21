@@ -59,7 +59,7 @@ int ui_param_icon(KPage page, int index)
 int engine_icon(int k)
 {
     static const short I[K_ENGINE_COUNT] = {GI_ENG_ANALOG, GI_ENG_PHASE, GI_ENG_TRIO, GI_ENG_LOFI, GI_ENG_WHEEL,
-                                            GI_ENG_PHASE, GI_P_GENERIC, GI_P_NOISE};   /* (the table's order; Formant: the owner draws its icon) */
+                                            GI_ENG_PHASE, GI_P_GENERIC, GI_P_GENERIC, GI_P_NOISE};   /* (the table's order; Formant and FM6: a plain icon) */
     return (unsigned)k < K_ENGINE_COUNT ? I[k] : GI_P_GENERIC;
 }
 /* the preset of a track that plays none (no factory or user preset picked): INIT, as a synth's init patch (the names each
@@ -138,6 +138,7 @@ uint32_t fx_accent(int type)
 const char *ui_item_name(const KApp *a, KPage page, int i)
 {
     if (a) page = k_item_page(a, page, &i);   /* a pair's second page */
+    if (page == K_PAGE_MOTION) { static const char *const N[4] = {"STEP", "PARM", "VAL", "PLAY"}; return i >= 0 && i < 4 ? N[i] : ""; }
     if (a && drum_track(a) && page == K_PAGE_ENV1) { static const char *const N[4] = {"ATK", "PDEP", "PTIM", "CLIK"}; return N[i & 3]; }
     if (phase_env_track(a) && (page == K_PAGE_ENV1 || page == K_PAGE_ENV2)) {   /* DCO | DCW | DCA, A D S R each */
         static const char *const N[4] = {"ATK", "DEC", "SUS", "REL"};
@@ -274,6 +275,20 @@ void db_text(int v, char *b, size_t n)
 /* an item's value as text, by its entry in the values' table (k_param_props: its format, an engine's or an effect's own) */
 int ui_item_value(const KApp *a, KPage page, int i, char *b, size_t n, const char **unit)
 {
+    if (page == K_PAGE_MOTION && a) {
+        KAutoRow row[K_MOTIONS + K_LOCKS];
+        const int t = a->track, pat = a->pattern[t] & 3, cnt = k_auto_rows(a, t, pat, row, K_MOTIONS + K_LOCKS);
+        int sel = a->motion_sel;
+        *unit = "";
+        if (sel < 0) sel = 0;
+        if (i == 3) { snprintf(b, n, "%s", (a->motion_on >> t & 1u) ? "On" : "Off"); return 1; }
+        if (sel >= cnt) { snprintf(b, n, "%s", i == 0 ? "+" : ""); return 1; }
+        if (i == 0) snprintf(b, n, "%d", (row[sel].at & 15) + 1);
+        else if (i == 1) snprintf(b, n, "%s", k_motion_name(a, t, row[sel].k));
+        else if (i == 2) snprintf(b, n, "%d", row[sel].v);
+        else b[0] = 0;
+        return 1;
+    }
     return ui_ref_value(a, k_param_ref(a, page, i), k_param_get(a, page, i), b, n, unit);
 }
 /* value v of the item r stands for, as text (a step's lock: its value, not the track's) */

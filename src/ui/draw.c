@@ -132,7 +132,8 @@ const char *track_page_name(const KApp *a, KPage page)
                                                  * DCO DCW DCA: ENV 1 opens it at DCO, ENV 2 at DCA; both were "EG", alike in the menu) */
     if (a && (a->lay & K_LAY_PAGE_WORDS) && (unsigned)page < K_PAGE_COUNT) {   /* the pages in words, the sound page Sound (the FM-1 keeps its own) */
         static const char *const WORD[K_PAGE_COUNT] = {"Home", "Step", "Drum", "Roll", "Song", "Sound", "Env 1", "Env 2", "Env dest", "FX", "Mixer",
-                                                      "Bus 1", "Bus 2", "LFO", "Arp", "Scale", "Clock", "Tracks", "Edit"};
+                                                      "Bus 1", "Bus 2", "LFO", "Arp", "Scale", "Clock", "Tracks", "Edit",
+                                                      "LFO 2", "Mod", "Voice", "Chord", "Motion"};
         return WORD[page];
     }
     return k_page_name(page);
@@ -370,6 +371,7 @@ int ui_draw(KApp *a, KCursorVisual *c, uint32_t now_ms)
         switch (a->page) {
         case K_PAGE_HOME: pic_home(a); break;
         case K_PAGE_SONG: page_song(a); break;
+        case K_PAGE_MOTION: page_motion(a); break;
         case K_PAGE_TRACKS: pic_tracks(a); break;
         case K_PAGE_STEP: if (a->rows_view) pic_rows(a); else pic_step(a); notes_left(a); break;
         case K_PAGE_DRUM: if (a->rows_view) pic_rows(a); else pic_drum(a); break;

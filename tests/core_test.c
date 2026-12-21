@@ -83,7 +83,7 @@ int main(void){
     }
     act(&a,K_ACT_PAGE_GROUP_DOWN,K_GROUP_FX,0,500);
     act(&a,K_ACT_PAGE_GROUP_UP,K_GROUP_FX,0,550);assert(a.page==K_PAGE_FX);
-    act(&a,K_ACT_PAGE_MENU,0,0,560);assert(a.menu_open && k_menu_count(&a)==16);
+    act(&a,K_ACT_PAGE_MENU,0,0,560);assert(a.menu_open && k_menu_count(&a)==21);
     act(&a,K_ACT_BACK,0,0,570);assert(!a.menu_open && a.page==K_PAGE_FX);
     act(&a,K_ACT_PLAY,0,0,580);assert(a.playing);
     act(&a,K_ACT_BACK,0,0,590);assert(a.page==K_PAGE_MIXER && a.playing);act(&a,K_ACT_BACK,0,0,591);assert(a.page==K_PAGE_HOME);k_open_page(&a,K_PAGE_ROLL);
@@ -131,7 +131,7 @@ int main(void){
         act(&b,K_ACT_PARAM_DELTA,2,3,40);
         assert(b.focus[b.focused].kind==K_NODE_PARAM && b.focus[b.focused].index==2);  /* ... and the knob */
         act(&b,K_ACT_PAGE_MENU,0,0,50);act(&b,K_ACT_MASTER_DELTA,-1,0,55);assert(b.menu_open && b.master==99);  /* MASTER works in a menu */
-        b.menu_selected=4;act(&b,K_ACT_SAVE,0,0,60);assert(!b.menu_open && b.page==K_PAGE_SOUND);   /* SAVE confirms there */
+        b.menu_selected=5;act(&b,K_ACT_SAVE,0,0,60);assert(!b.menu_open && b.page==K_PAGE_SOUND);   /* SAVE confirms there (MOTION sits after STEP) */
         before=b.steps[0][0];act(&b,K_ACT_STEP_TOGGLE,1,0,70);assert(b.steps[0][0]==before);       /* keys step only on STEP and DRUM */
     }
     {   /* SEQ follows the engine: a drum engine has lanes, the others have steps */
@@ -513,7 +513,7 @@ int main(void){
         {   KApp o; k_init(&o); o.track = 0; k_set_shown(&o, 4);   /* ANALOG: ENV has two pages, the key turns ENV 1 to ENV 2 */
             assert(!k_page_hidden(&o, K_PAGE_ENV1) && !k_lfo_own(&o) && k_page_count(&o, K_PAGE_LFO) == 8);
             o.menu_group = K_GROUP_ENV; assert(k_menu_count(&o) == 2 && k_menu_page(&o, 0) == K_PAGE_ENV1 && k_menu_page(&o, 1) == K_PAGE_ENV2);
-            o.menu_group = K_GROUP_ALL; n = k_menu_count(&o); assert(n == 16);
+            o.menu_group = K_GROUP_ALL; n = k_menu_count(&o); assert(n == 21);
             k_open_page(&o, K_PAGE_ENV1); assert(k_page_tabs(&o, &at) == 2 && at == 0);
         }
         k_track_engine(&f, 0, fm);

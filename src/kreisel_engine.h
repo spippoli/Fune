@@ -72,7 +72,7 @@ typedef struct {
 
 /* ENSEMBLE and VECTOR, built in until 2026-11-22 (switched off since 2026-11-06/07), are outside plugins now: extern/fune-plugins/ensemble,
  * extern/fune-plugins/vector (tests/ens_vec_plugin_test.c: the same sound) */
-#define K_ENGINE_COUNT 8          /* the built-in engines: ANALOG PHASE TRIO LOFI ORGAN (Kreisel's own, in the owner's order), FM2 FORMANT, then DRUM; k_engine_count() with the plugins */
+#define K_ENGINE_COUNT 9          /* the built-in engines: ANALOG PHASE TRIO LOFI ORGAN, FM2 FORMANT, FM6, then DRUM; k_engine_count() with the plugins */
 extern const KEngine K_ENGINE[K_ENGINE_COUNT];
 /* Outside plugins the registry holds beside the built-in engines: a device gives its own count in its target file (platforms/targets,
  * the FM-1 and the SMK-37 keep 8, their RAM); 16 where none is given (the desktop, the Zero, the web: the Sampler, Granular and SF2

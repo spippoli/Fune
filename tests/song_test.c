@@ -45,8 +45,8 @@ static void check_valid(const KApp *a)
         for (s = 0; s < K_ROLL_NOTES; s++) { const KNote *n = &a->roll[t][s];   /* (a note: in the bar, a MIDI note and velocity) */
             assert(!n->len || ((n->at >> 4) < 4 && n->len <= K_STEPS - (n->at & 15) && n->note <= 127 && n->vel >= 1 && n->vel <= 127)); }
         for (s = 0; s < K_LANES; s++) for (i = 0; i < 5; i++) assert(a->lane_p[t][s][i] >= 0 && a->lane_p[t][s][i] <= (i ? 127 : K_DRUM_PIECES - 1));
-        for (p = 0; p < K_PAGE_COUNT; p++) { const KParamDesc *d = (p == K_PAGE_LFO || p == K_PAGE_ARP || p == K_PAGE_SCL) ? k_page_desc((KPage)p) : 0;
-            for (i = 0; d && i < (p == K_PAGE_LFO ? 8 : p == K_PAGE_ARP ? 5 : 4); i++) assert(a->params[t][p][i] == k_param_clamp(&d[i], a->params[t][p][i])); }
+        for (p = 0; p < K_PAGE_COUNT; p++) { const KParamDesc *d = (p == K_PAGE_LFO || p == K_PAGE_ARP || p == K_PAGE_SCL || p == K_PAGE_LFO2 || p == K_PAGE_MOD || p == K_PAGE_VOICE || p == K_PAGE_CHORD) ? k_page_desc((KPage)p) : 0;
+            for (i = 0; d && i < (p == K_PAGE_LFO ? 8 : k_param_count((KPage)p)); i++) assert(a->params[t][p][i] == k_param_clamp(&d[i], a->params[t][p][i])); }
         for (i = 0; i < 4; i++) { int v = a->params[t][K_PAGE_MIXER][i]; assert(v >= 0 && v <= 100); }
         assert(a->params[t][K_PAGE_FX][0] >= 0 && a->params[t][K_PAGE_FX][0] < K_FX_TYPES && a->params[t][K_PAGE_FX][4] >= 0 && a->params[t][K_PAGE_FX][4] < K_FX_TYPES);
     }
@@ -71,10 +71,10 @@ static void randomize(KApp *a)
         for (i = rr(0, K_ROLL_NOTES); i > 0; i--) { const int st = rr(0, K_STEPS - 1); k_roll_add(a, t, rr(0, 3), st, rr(0, 127), rr(1, K_STEPS - st), rr(1, 127)); }
         for (l = 0; l < K_LANES; l++) { a->lane_on[t][l] = (uint16_t)rnd(); for (i = 0; i < 5; i++) a->lane_p[t][l][i] = rr(0, i ? 127 : K_DRUM_PIECES - 1); }
         for (p = 0; p < K_PAGE_COUNT; p++) {
-            const KParamDesc *d = (p == K_PAGE_LFO || p == K_PAGE_ARP || p == K_PAGE_SCL) ? k_page_desc((KPage)p) : 0;
-            if (K_IS_HOME(p) || p == K_PAGE_EDIT || p == K_PAGE_STEP || p == K_PAGE_DRUM || p == K_PAGE_ROLL || p == K_PAGE_SONG || p == K_PAGE_CLOCK || p == K_PAGE_SOUND) continue;
+            const KParamDesc *d = (p == K_PAGE_LFO || p == K_PAGE_ARP || p == K_PAGE_SCL || p == K_PAGE_LFO2 || p == K_PAGE_MOD || p == K_PAGE_VOICE || p == K_PAGE_CHORD) ? k_page_desc((KPage)p) : 0;
+            if (K_IS_HOME(p) || p == K_PAGE_EDIT || p == K_PAGE_STEP || p == K_PAGE_DRUM || p == K_PAGE_ROLL || p == K_PAGE_SONG || p == K_PAGE_CLOCK || p == K_PAGE_SOUND || p == K_PAGE_MOTION) continue;   /* MOTION's cards are the row in hand, not saved values */
             for (i = 0; i < (p == K_PAGE_ENV1 || p == K_PAGE_ENV2 ? 4 : k_param_count((KPage)p)); i++)
-                a->params[t][p][i] = d && i < (p == K_PAGE_LFO ? 8 : p == K_PAGE_ARP ? 5 : 4) ? k_param_clamp(&d[i], rr(d[i].min, d[i].max)) : (p == K_PAGE_FX && i % 4 == 0) ? rr(0, K_FX_TYPES - 1) : rr(0, 100);
+                a->params[t][p][i] = d ? k_param_clamp(&d[i], rr(d[i].min, d[i].max)) : (p == K_PAGE_FX && i % 4 == 0) ? rr(0, K_FX_TYPES - 1) : rr(0, 100);
         }
     }
 }
@@ -127,7 +127,7 @@ int main(void)
         fm1 -= (size_t)K_TRACKS * (6 + 1 + K_SMP_NAME);   /* (SMPL: Linux and macOS only) */
 #endif
         printf("largest song on a device of %d tracks, no samples: %zu bytes\n", K_TRACKS, fm1);
-        if (K_TRACKS == 4) assert(fm1 <= 3584);
+        if (K_TRACKS == 4) assert(fm1 - (size_t)(6 + 1 + K_MOTIONS * 4) - (size_t)K_TRACKS * (6 + 1 + 24) <= 3584);   /* the slot holds a song with no motion and no FM6 patch; those chunks are written only when used */
         k_init(&a);
         for (i = 0; i < K_SCENES; i++) for (t = 0; t < K_TRACKS; t++) a.scene[i][t] = (uint8_t)(i % 5);
         for (i = 0; i < K_CHAIN; i++) assert(k_chain_insert(&a, (int)i, (int)i % K_SCENES, 16));
@@ -174,7 +174,8 @@ int main(void)
         for (t = 0; t < K_TRACKS; t++) {
             int p, j;
             assert(c.sound[t] == a.sound[t] && c.tcolor[t] == a.tcolor[t] && c.pattern[t] == a.pattern[t]);
-            for (j = 0; j < 8; j++) assert(c.params[t][K_PAGE_SOUND][4 + j] == a.params[t][K_PAGE_SOUND][4 + j]);
+            for (j = 0; j < 8; j++) if (k_engine_uid(a.sound[t]) != K_UID('K', 'F', 'M', '6') || j < 4) assert(c.params[t][K_PAGE_SOUND][4 + j] == a.params[t][K_PAGE_SOUND][4 + j]);
+            if (k_engine_uid(a.sound[t]) == K_UID('K', 'F', 'M', '6')) assert(!memcmp(c.fm6[t], a.fm6[t], sizeof a.fm6[t]));
             if (!k_is_drum(&a, t)) assert(!memcmp(c.steps[t], a.steps[t], sizeof a.steps[t]));   /* (format 2: a track keeps what its engine plays) */
             if (!k_is_drum(&a, t)) {   /* the same notes (in their slots or not) */
                 int na = 0, nc = 0, k, m;
@@ -189,7 +190,7 @@ int main(void)
             }
             if (k_is_drum(&a, t)) assert(!memcmp(c.lane_on[t], a.lane_on[t], sizeof a.lane_on[t]) && (a.plug_lane_uid[t] || !memcmp(c.lane_p[t], a.lane_p[t], sizeof a.lane_p[t])));
             for (p = 0; p < K_PAGE_COUNT; p++) {
-                if (K_IS_HOME(p) || p == K_PAGE_EDIT || p == K_PAGE_STEP || p == K_PAGE_DRUM || p == K_PAGE_ROLL || p == K_PAGE_SONG || p == K_PAGE_CLOCK || p == K_PAGE_SOUND) continue;
+                if (K_IS_HOME(p) || p == K_PAGE_EDIT || p == K_PAGE_STEP || p == K_PAGE_DRUM || p == K_PAGE_ROLL || p == K_PAGE_SONG || p == K_PAGE_CLOCK || p == K_PAGE_SOUND || p == K_PAGE_MOTION) continue;
                 assert(!memcmp(c.params[t][p], a.params[t][p], sizeof(int) * (size_t)(p == K_PAGE_ENV1 || p == K_PAGE_ENV2 ? 4 : k_param_count((KPage)p))));   /* (ENV 1, 2 keep their own four) */
             }
         }
@@ -329,28 +330,91 @@ int main(void)
         same_song(&a8, &b8);
     }
 #if K_TRACKS < 8
-    {   /* a song saved by a device of more tracks opens with its first tracks (a smaller one's: above) */
-        static uint8_t w3[8192];
-        KApp a9, b9;
-        size_t n9, at;
+    {   /* a song of more tracks opens; the tracks this device does not play are kept and written back, and one can be dropped */
+        static uint8_t w3[8192], w4[8192];
+        KApp a9, b9, c9;
+        size_t n9, n4, at, tk, extra;
         k_init(&a9);
+        a9.bpm = 111;
+        k_roll_add(&a9, 0, 0, 0, 60, 4, 100);
         n9 = k_song_save(&a9, w3, sizeof w3);
         at = find_chunk(w3, n9, "GLOB", -1);
         assert(at && w3[at + 4] >= 6 && w3[at + 6 + 5] == K_TRACKS);
         w3[at + 6 + 5] = K_TRACKS + 1;
+        w3[at + 6 + 3] |= (uint8_t)(1u << K_TRACKS);   /* the kept track muted */
         refix(w3, n9);
         k_init(&b9); b9.bpm = 99;
-        assert(k_song_load(&b9, w3, n9) == K_SONG_OK && b9.bpm == a9.bpm);
-        {   /* a track past this device's (a TRAK chunk of track K_TRACKS): left out, the rest loaded */
-            size_t tk = find_chunk(w3, n9, "TRAK", -1);
+        assert(k_song_load(&b9, w3, n9) == K_SONG_OK && b9.bpm == 111 && k_park_has(&b9, K_TRACKS) && k_park_count(&b9) == 1);
+        n4 = k_song_save(&b9, w4, sizeof w4);
+        assert(n4 > 0);
+        at = find_chunk(w4, n4, "GLOB", -1);
+        assert(at && w4[at + 6 + 5] == K_TRACKS + 1 && (w4[at + 6 + 3] & (1u << K_TRACKS)));
+        {   /* a track past this device's: its TRAK is kept, the tracks this device plays stay */
+            tk = find_chunk(w3, n9, "TRAK", 0);
             assert(tk);
-            w3[tk + 6] = K_TRACKS;
-            refix(w3, n9);
+            extra = 6 + ((size_t)w3[tk + 4] | (size_t)w3[tk + 5] << 8);
+            assert(n9 + extra <= sizeof w3);
+            memcpy(w3 + n9 - 2, w3 + tk, extra);   /* the copy goes before the CRC */
+            w3[n9 - 2 + 6] = K_TRACKS;
+            n9 = refix(w3, n9 + extra);
             k_init(&b9);
-            assert(k_song_load(&b9, w3, n9) == K_SONG_OK && b9.bpm == a9.bpm);
+            assert(k_song_load(&b9, w3, n9) == K_SONG_OK && b9.bpm == 111 && k_park_has(&b9, K_TRACKS));
+            assert(b9.roll[0][0].len == 4 && b9.roll[0][0].note == 60);   /* track 1 still plays */
+            n4 = k_song_save(&b9, w4, sizeof w4);
+            assert(n4 && find_chunk(w4, n4, "TRAK", K_TRACKS));
+            k_init(&c9);
+            assert(k_song_load(&c9, w4, n4) == K_SONG_OK && k_park_has(&c9, K_TRACKS) && c9.roll[0][0].note == 60);
+            assert(k_park_kill(&c9, K_TRACKS) && !k_park_count(&c9));
+            n4 = k_song_save(&c9, w4, sizeof w4);
+            assert(n4 && !find_chunk(w4, n4, "TRAK", K_TRACKS));
+            at = find_chunk(w4, n4, "GLOB", -1);
+            assert(at && w4[at + 6 + 5] == K_TRACKS);
         }
     }
 #endif
+    {   /* chord, voice, LFO 2 and the matrix survive a save */
+        KApp p, q; size_t np;
+        k_init(&p);
+        p.params[0][K_PAGE_CHORD][0] = 3; p.params[0][K_PAGE_VOICE][0] = 2; p.params[0][K_PAGE_VOICE][1] = 40;
+        p.params[0][K_PAGE_LFO2][4] = 20; p.params[0][K_PAGE_MOD][0] = 1; p.params[0][K_PAGE_MOD][1] = 2; p.params[0][K_PAGE_MOD][2] = -16;
+        np = k_song_save(&p, buf, sizeof buf);
+        k_init(&q);
+        assert(np && k_song_load(&q, buf, np) == K_SONG_OK);
+        assert(q.params[0][K_PAGE_CHORD][0] == 3 && q.params[0][K_PAGE_VOICE][0] == 2 && q.params[0][K_PAGE_VOICE][1] == 40);
+        assert(q.params[0][K_PAGE_LFO2][4] == 20 && q.params[0][K_PAGE_MOD][2] == -16);
+    }
+    {   /* motion survives a save, and a short song with events still fits the FM-1 slot */
+        KApp p, q; size_t np; int i;
+        k_init(&p);
+        assert(k_motion_set(&p, 0, 0, 0, 12, 20));
+        assert(k_motion_set(&p, 0, 8, 0, 12, 100));
+        p.motion_on = (uint8_t)(p.motion_on & ~1u);
+        np = k_song_save(&p, buf, sizeof buf);
+        k_init(&q);
+        assert(np && k_song_load(&q, buf, np) == K_SONG_OK);
+        assert(q.n_motion == 2 && !(q.motion_on & 1u));
+        i = k_motion_find(&q, 0, 8, 0, 12); assert(i >= 0 && q.motion[i].v == 100);
+        if (K_TRACKS == 4) assert(np <= 3584);
+    }
+    {   /* an FM6 operator survives a save */
+        KApp p, q; size_t np;
+        const int e = k_engine_find(K_UID('K', 'F', 'M', '6'));
+        k_init(&p);
+        assert(e >= 0);
+        p.sound[0] = e;
+        p.fm6[0][2][1] = 55;
+        np = k_song_save(&p, buf, sizeof buf);
+        k_init(&q);
+        assert(np && k_song_load(&q, buf, np) == K_SONG_OK);
+        assert(q.sound[0] == e && q.fm6[0][2][1] == 55);
+        {   /* a user preset keeps every operator, not only the one OP selects */
+            uint8_t pre[1024];
+            size_t pn = k_preset_save(&p, 0, "FM6", pre, sizeof pre);
+            k_init(&q);
+            assert(pn && pn <= k_preset_max_size() && k_preset_load(&q, 0, pre, pn) == K_SONG_OK);
+            assert(q.sound[0] == e && q.fm6[0][2][1] == 55);
+        }
+    }
     puts("song_test ok");
     return 0;
 }

@@ -13,19 +13,20 @@
 #include <stdio.h>
 
 static const KPage groups[K_GROUP_COUNT][K_PAGE_COUNT] = {
-    { K_PAGE_ROLL, K_PAGE_STEP },   /* SEQ: the piano roll (DRUM for a drum track: group_page), then the step view (not for a drum track) */
+    { K_PAGE_ROLL, K_PAGE_STEP, K_PAGE_MOTION },   /* SEQ: the piano roll (DRUM for a drum track: group_page), the step view, then the motion list */
     { K_PAGE_SONG, K_PAGE_BUS1, K_PAGE_BUS2 },   /* GLO: the song's own, SONG BUS 1 BUS 2 (the mixer is HOME's now) */
     { K_PAGE_SOUND, K_PAGE_SOUND, K_PAGE_SOUND },
     { K_PAGE_ENV1, K_PAGE_ENV2 },   /* ENV: each envelope with where it goes (ENV DEST's values, on the two pages) */
     { K_PAGE_FX },
-    { K_PAGE_EDIT },   /* EDIT: the engine's second half */
-    { K_PAGE_LFO },
-    { K_PAGE_ARP, K_PAGE_SCL },
-    { K_PAGE_HOME, K_PAGE_ROLL, K_PAGE_STEP, K_PAGE_SONG, K_PAGE_SOUND, K_PAGE_ENV1, K_PAGE_ENV2, K_PAGE_FX, K_PAGE_MIXER, K_PAGE_BUS1, K_PAGE_BUS2, K_PAGE_LFO, K_PAGE_ARP, K_PAGE_SCL, K_PAGE_TRACKS, K_PAGE_EDIT }
+    { K_PAGE_EDIT, K_PAGE_VOICE },   /* EDIT: the engine's second half, then the voice */
+    { K_PAGE_LFO, K_PAGE_LFO2, K_PAGE_MOD },
+    { K_PAGE_ARP, K_PAGE_SCL, K_PAGE_CHORD },
+    { K_PAGE_HOME, K_PAGE_ROLL, K_PAGE_STEP, K_PAGE_MOTION, K_PAGE_SONG, K_PAGE_SOUND, K_PAGE_ENV1, K_PAGE_ENV2, K_PAGE_FX, K_PAGE_MIXER, K_PAGE_BUS1, K_PAGE_BUS2, K_PAGE_LFO, K_PAGE_ARP, K_PAGE_SCL, K_PAGE_TRACKS, K_PAGE_EDIT, K_PAGE_LFO2, K_PAGE_MOD, K_PAGE_VOICE, K_PAGE_CHORD }
 };
-static const int group_sizes[K_GROUP_COUNT] = {2, 3, 1, 2, 1, 1, 1, 2, 16};
+static const int group_sizes[K_GROUP_COUNT] = {3, 3, 1, 2, 1, 2, 3, 3, 21};
 static const char *page_names[K_PAGE_COUNT] = {
-    "HOME", "STEP", "DRUM", "ROLL", "SONG", "SYNTH", "ENV 1", "ENV 2", "ENV DEST", "FX", "MIXER", "BUS 1", "BUS 2", "LFO", "ARP", "SCL", "CLOCK", "TRACKS", "EDIT"
+    "HOME", "STEP", "DRUM", "ROLL", "SONG", "SYNTH", "ENV 1", "ENV 2", "ENV DEST", "FX", "MIXER", "BUS 1", "BUS 2", "LFO", "ARP", "SCL", "CLOCK", "TRACKS", "EDIT",
+    "LFO 2", "MOD", "VOICE", "CHORD", "MOTION"
 };
 static const char *group_names[K_GROUP_COUNT] = {"SEQ", "GLO", "SYNTH", "ENV", "FX", "EDIT", "LFO", "ARP", "PAGES"};
 
@@ -61,7 +62,7 @@ int k_page_folded(const KApp *a, KPage p) {
 static int all_count(const KApp *a);
 static int group_count(const KApp *a, int g);
 int k_menu_count(const KApp *a) {
-    if (a->menu_group == K_GROUP_PATTERN) return k_is_drum_sel(a) ? 1 : 2;   /* a drum track has no piano roll */
+    if (a->menu_group == K_GROUP_PATTERN) return k_is_drum_sel(a) ? 2 : 3;   /* a drum track has no piano roll and no separate step view */
     if (a->menu_group == K_GROUP_ALL) return all_count(a) + ((a->lay & K_LAY_MENU_TRACKER) != 0);
     return group_count(a, a->menu_group);
 }
@@ -70,7 +71,7 @@ static int k_is_drum_sel(const KApp *a) { return k_is_drum(a, a->track); }
 KPage k_seq_page(const KApp *a) { return k_is_drum(a, a->track) ? K_PAGE_DRUM : K_PAGE_ROLL; }   /* a synth track: the piano roll; a drum track: its lanes */
 /* the first page of SEQ (the second of the list of all pages) is the view of the track in hand: the piano roll, or DRUM for a drum engine; the
  * step view (STEP) is the second page of SEQ for a synth track */
-static KPage group_page_raw(const KApp *a, int g, int i) { return (g == K_GROUP_PATTERN && i == 0) || (g == K_GROUP_ALL && i == 1) ? k_seq_page(a) : (g == K_GROUP_ALL && i == 2) ? K_PAGE_STEP : groups[g][i]; }
+static KPage group_page_raw(const KApp *a, int g, int i) { return (g == K_GROUP_PATTERN && i == 0) || (g == K_GROUP_ALL && i == 1) ? k_seq_page(a) : (g == K_GROUP_ALL && i == 2) ? K_PAGE_STEP : (g == K_GROUP_ALL && i == 3) ? K_PAGE_MOTION : groups[g][i]; }
 static int all_listed(const KApp *a, KPage p) {   /* (the list of all pages: the folded ones, the hidden ones, the mixer for a K_LAY_PAGE_WORDS screen left out) */
     return !k_page_folded(a, p) && !k_page_hidden(a, p) && !((a->lay & K_LAY_PAGE_WORDS) && p == K_PAGE_MIXER);
 }
@@ -83,6 +84,7 @@ static int group_count(const KApp *a, int g) {   /* the pages the group has for 
 static KPage group_page(const KApp *a, int g, int i) {
     int k, n = 0;
     KPage first = K_PAGE_HOME;
+    if (g == K_GROUP_PATTERN && k_is_drum_sel(a)) return i <= 0 ? K_PAGE_DRUM : K_PAGE_MOTION;
     if (g != K_GROUP_ALL) {
         for (k = 0; k < group_sizes[g]; k++) {   /* (a page the engine does without is left out: the key opens the next) */
             const KPage p = group_page_raw(a, g, k);
@@ -403,7 +405,7 @@ int k_track_newer(const KApp *a, int t) { return k_track_missing(a, t) && a->mis
 int k_page_unused(const KApp *a, KPage page)
 {
     const int t = a->track;
-    if (page != K_PAGE_ENV1 && page != K_PAGE_ENV2 && page != K_PAGE_LFO) return 0;
+    if (page != K_PAGE_ENV1 && page != K_PAGE_ENV2 && page != K_PAGE_LFO && page != K_PAGE_LFO2 && page != K_PAGE_MOD && page != K_PAGE_VOICE && page != K_PAGE_CHORD) return 0;
     return !k_track_missing(a, t) && a->sound[t] >= 0 && a->sound[t] < K_ENGINE_COUNT &&
            (k_engine_at(a->sound[t])->gate || k_engine_at(a->sound[t])->uid == K_UID('D', 'R', 'U', 'M'));   /* (DRUM: its lanes' are on SOUND) */
 }
@@ -494,6 +496,7 @@ static void engine_defaults(KApp *a,int t) {
     int i;
     a->missing[t].uid=0;   /* another engine chosen: what the missing plugin held is let go, as a DAW does on a replace */
     for(i=0;i<K_ENGINE_PARAMS;i++)a->params[t][K_PAGE_SOUND][4+i]=i<k_engine_at(a->sound[t])->nparams?k_engine_at(a->sound[t])->edit[i].def:0;   /* items 4..: its rows */
+    if(k_engine_uid(a->sound[t])==K_UID('K','F','M','6')){int op;for(op=0;op<6;op++){a->fm6[t][op][0]=op?2:1;a->fm6[t][op][1]=(uint8_t)(op==0||op==2?90:70);a->fm6[t][op][2]=80;a->fm6[t][op][3]=40;}}
     if(a->plug_lane_uid[t]==k_engine_uid(a->sound[t]))a->plug_lane_uid[t]=0;   /* (an outside drum's lanes: at the defaults too) */
     /* an organ (KEngine.gate) plays its own gate (kreisel_audio.c): the track's ENV 1 is left as it was, for the next engine */
 }
@@ -520,8 +523,8 @@ int k_engine_macro(int index, int k) {   /* an engine's macros are its own decla
     int m = k_engine_at(index)->macro[k < 0 ? 0 : k > 3 ? 3 : k];
     return m < k_engine_at(index)->nparams ? m : 0;
 }
-int k_page_rowed(KPage page) { return K_IS_HOME(page) || page == K_PAGE_SOUND || page == K_PAGE_EDIT || page == K_PAGE_ENV1 || page == K_PAGE_ENV2 || page == K_PAGE_FX || page == K_PAGE_LFO; }
-int k_param_count(KPage page) { return page == K_PAGE_HOME ? 4 : K_IS_HOME(page) ? K_HOME_ITEMS :   /* (HOME: the macros alone; TRACKS: the levels, pans, colours too) */ page == K_PAGE_SONG ? 0 : page == K_PAGE_CLOCK ? 3 : page == K_PAGE_STEP || page == K_PAGE_DRUM ? 4 :   /* (SONG: no cards, its knobs are its tracks) */ page == K_PAGE_SOUND ? K_ENGINE_PARAMS : page == K_PAGE_EDIT || page == K_PAGE_ENV1 || page == K_PAGE_ENV2 ? 8 : page == K_PAGE_FX ? K_FX_ITEMS : page == K_PAGE_LFO ? 8 : page == K_PAGE_ARP ? 5 : 4; }
+int k_page_rowed(KPage page) { return K_IS_HOME(page) || page == K_PAGE_SOUND || page == K_PAGE_EDIT || page == K_PAGE_ENV1 || page == K_PAGE_ENV2 || page == K_PAGE_FX || page == K_PAGE_LFO || page == K_PAGE_LFO2 || page == K_PAGE_MOD; }
+int k_param_count(KPage page) { return page == K_PAGE_HOME ? 4 : K_IS_HOME(page) ? K_HOME_ITEMS :   /* (HOME: the macros alone; TRACKS: the levels, pans, colours too) */ page == K_PAGE_SONG ? 0 : page == K_PAGE_CLOCK ? 3 : page == K_PAGE_STEP || page == K_PAGE_DRUM ? 4 :   /* (SONG: no cards, its knobs are its tracks) */ page == K_PAGE_SOUND ? K_ENGINE_PARAMS : page == K_PAGE_EDIT || page == K_PAGE_ENV1 || page == K_PAGE_ENV2 ? 8 : page == K_PAGE_FX ? K_FX_ITEMS : page == K_PAGE_LFO ? 8 : page == K_PAGE_ARP ? 5 : page == K_PAGE_LFO2 ? 8 : page == K_PAGE_MOD ? 12 : page == K_PAGE_VOICE || page == K_PAGE_CHORD ? 2 : page == K_PAGE_MOTION ? 4 : 4; }
 static int drum_kit(const KApp *a) { return k_engine_uid(a->sound[a->track]) == K_UID('D', 'R', 'U', 'M') && !k_track_missing(a, a->track); }   /* Kreisel's DRUM */
 /* PHASE has three envelopes, as phase-distortion synths have them: DCO (pitch), DCW (wave), DCA (level), on one ENV page of three rows. They are kept where
  * the songs had them: DCW ENV 1's A D S R, DCA ENV 2's, DCO ENV 2's items 4 .. 7 (saved with ENV 2 since 2026-11-06). */
@@ -741,8 +744,12 @@ void k_init(KApp *a) {
 #endif
     a->group_held=-1;
     memset(a->scene,K_SCENE_FREE,sizeof a->scene);a->scene_now=a->scene_next=-1;   /* no scene, an empty chain (memset: its end at 0) */
+#if K_TRACKS < K_PARK_TRACKS
+    memset(a->park_scene,K_SCENE_FREE,sizeof a->park_scene);   /* (memset above left them 0, a pattern) */
+#endif
     a->undo_t=-1;a->tool_rng=0x2545F491u;k_tools_init(a);
     a->hold_step=-1;a->hold_to=-1;a->lock_page=K_PAGE_SOUND;   /* (no step held; the held cards: SOUND's first row) */
+    a->motion_on=(uint8_t)((1u<<K_TRACKS)-1u);a->motion_sel=0;
     for(t=0;t<K_TRACKS;t++) {
         memset(a->roll[t],0,sizeof a->roll[t]);a->steps[t][0]=a->steps[t][1]=a->steps[t][2]=a->steps[t][3]=0;
         a->rsel[t]=-1;a->rnote[t]=60;a->rlen[t]=1;a->rvel[t]=100;
@@ -759,7 +766,7 @@ void k_init(KApp *a) {
         a->params[t][K_PAGE_BUS1][3]=a->params[t][K_PAGE_BUS2][3]=K_LEVEL_0DB;   /* the buses' RTN: 0 dB */
         a->params[t][K_PAGE_MIXER][2]=a->params[t][K_PAGE_MIXER][3]=0;   /* B1, B2: sending nothing (a bus runs only while sent to) */
         engine_defaults(a,t);
-        {int pg,k;for(pg=0;pg<K_PAGE_COUNT;pg++){const KParamDesc *d=k_page_desc((KPage)pg);if(d&&pg!=K_PAGE_CLOCK&&pg!=K_PAGE_SONG)for(k=0;k<(pg==K_PAGE_LFO?16:pg==K_PAGE_ARP?5:4);k++)a->params[t][pg][k]=d[k].def;}}   /* LFO, ARP, SCL start at their defaults */
+        {int pg,k;for(pg=0;pg<K_PAGE_COUNT;pg++){const KParamDesc *d=k_page_desc((KPage)pg);if(d&&pg!=K_PAGE_CLOCK&&pg!=K_PAGE_SONG)for(k=0;k<(pg==K_PAGE_LFO?16:k_param_count((KPage)pg));k++)a->params[t][pg][k]=d[k].def;}}   /* LFO, ARP, SCL and the pages after them start at their defaults */
     }
     a->page=K_PAGE_MIXER;   /* HOME is the mixer */
     layout(a);
@@ -1277,6 +1284,7 @@ static void add_param(KApp *a,KPage page,int i,int delta) {
     const KPage page0=page;const int i0=i,old0=k_param_get(a,page,i);
     KVal *p;
     { KPage pg; int j; if (k_synth_all_sub(a, page, i, &pg, &j)) { page = pg; i = j; } }   /* (the Switch's SOUND: its ENV and LFO items) */
+    if(a->recording&&a->playing&&a->step>=0){int lane,k;if(k_motion_key(a,page,i,&lane,&k))k_motion_snap(a);}
     p=k_param(a,page,i);
     old=*p;
     add_param_raw(a,page,i,delta);
@@ -1285,6 +1293,7 @@ static void add_param(KApp *a,KPage page,int i,int delta) {
     if(*k_param(a,page,i)!=old && preset_part(a,page,i))a->preset_dirty[a->track]=1;
     if(*k_param(a,page,i)!=old)ghost_mark(a,page0,i0,old0);
     k_hist_value(a,page0,i0,old0);   /* (D7: the history; one entry a turn) */
+    if(*k_param(a,page,i)!=old)k_motion_record(a,page,i);
 }
 static void add_param_raw(KApp *a,KPage page,int i,int delta);
 /* a MIDI control change (any channel): CC 7 the level of the track in hand, CC 10 its pan, CC 16..19 its four macros (HOME's first
@@ -1299,9 +1308,11 @@ void k_cc_in(KApp *a,int cc,int v) {
     else return;
     { KParamProps pr; if(!k_param_props(a,k_param_ref(a,page,i),&pr))return; lo=pr.lo;hi=pr.hi; }   /* (no plugin: its macros are not turned) */
     p=k_param(a,page,i);old=*p;
+    if(a->recording&&a->playing&&a->step>=0){int lane,k;if(k_motion_key(a,page,i,&lane,&k))k_motion_snap(a);}
     add_param_raw(a,page,i,lo+((hi-lo)*v+63)/127-old);
     if(*p!=old&&preset_part(a,page,i))a->preset_dirty[a->track]=1;
     k_hist_value(a,page,i,old);
+    if(*p!=old)k_motion_record(a,page,i);
 }
 void k_knob_in(KApp *a,int slot,int v) {   /* (as k_cc_in, the page in hand's slot-th knob; the knob shown in use) */
     const int i=a->win+slot;
@@ -1312,10 +1323,12 @@ void k_knob_in(KApp *a,int slot,int v) {   /* (as k_cc_in, the page in hand's sl
     { KParamProps pr; if(!k_param_props(a,k_param_ref(a,a->page,i),&pr)||pr.hi<=pr.lo)return; lo=pr.lo;hi=pr.hi; }
     v=clamp(v,0,127);
     p=k_param(a,a->page,i);old=*p;
+    if(a->recording&&a->playing&&a->step>=0){int lane,k;if(k_motion_key(a,a->page,i,&lane,&k))k_motion_snap(a);}
     add_param_raw(a,a->page,i,lo+((hi-lo)*v+63)/127-old);
     if(*p!=old&&preset_part(a,a->page,i))a->preset_dirty[a->track]=1;
     k_hist_value(a,a->page,i,old);
     if(*p!=old)ghost_mark(a,a->page,i,old);
+    if(*p!=old)k_motion_record(a,a->page,i);
     if(i<64){a->touched|=(uint64_t)1<<i;a->touch_ms[i]=a->clock_ms;}
 }
 void k_knob_turn(KApp *a,int slot,int d) {   /* an endless encoder's turn */
@@ -1575,7 +1588,9 @@ void k_note_in(KApp *a,int note,int vel){
     if(note<0||note>127)return;
     k_link_emit(a,K_LINK_NOTE,note,vel<0?0:vel);   /* (the link: the other screen plays it too) */
     if(vel<=0){   /* a release: to the track (and the lane) its note went to, whatever track is in hand now */
-        if(a->midi_on[note]){const int t0=a->midi_on[note]-1;note_push(a,t0,a->midi_lane[note],0);a->midi_on[note]=0;if(!k_is_drum(a,t0)){rec_release(a,t0,a->midi_lane[note]);entry_done(a,t0);}}
+        if(a->midi_on[note]){const int t0=a->midi_on[note]-1;int c,cn=a->midi_chn[note]?a->midi_chn[note]:1;
+            for(c=0;c<cn;c++){const int nn=a->midi_chn[note]?a->midi_chord[note][c]:a->midi_lane[note];note_push(a,t0,nn,0);if(!k_is_drum(a,t0))rec_release(a,t0,nn);}
+            a->midi_on[note]=0;a->midi_chn[note]=0;if(!k_is_drum(a,t0))entry_done(a,t0);}
         return;
     }
     if(k_is_drum(a,t)){   /* a drum track: the GM drum notes hit the lanes */
@@ -1590,8 +1605,10 @@ void k_note_in(KApp *a,int note,int vel){
     if(a->midi_on[note])note_push(a,a->midi_on[note]-1,a->midi_lane[note],0);   /* (the same note again: the one before let go first) */
     {const int n=k_play_note(a,t,note,0);   /* (SCL's QNT and TRN, as the keys) */
     if(n<0){a->midi_on[note]=0;return;}
-    note_push(a,t,n,clamp(vel,1,127));a->midi_on[note]=(uint8_t)(t+1);a->midi_lane[note]=(uint8_t)n;
-    if(a->recording&&!counting_in(a))rec_note(a,t,n,clamp(vel,1,127));}
+    a->midi_chn[note]=(uint8_t)k_chord_notes(a,t,n,a->midi_chord[note],4);
+    {int c; for(c=0;c<a->midi_chn[note];c++){note_push(a,t,a->midi_chord[note][c],clamp(vel,1,127));
+        if(a->recording&&!counting_in(a))rec_note(a,t,a->midi_chord[note][c],clamp(vel,1,127));}}
+    a->midi_on[note]=(uint8_t)(t+1);a->midi_lane[note]=(uint8_t)n;}
 }
 /* a step can be held: STEP and DRUM, nothing open over them, not the tracker */
 static int hold_ok(const KApp *a) {
@@ -1616,11 +1633,14 @@ static void key_event(KApp *a,int id,int down,uint32_t ms) {
     if(!down){   /* a release: to the track the key played, whatever track is in hand now (a synth key let go on a drum track rang on) */
         const int t0=a->key_track[id];
         a->keys_down&=~(1u<<id);
-        note_push(a,t0,a->key_note[id],0);
-        k_link_played(a,k_is_drum(a,t0)?K_LINK_LANE:K_LINK_NOTE,a->key_note[id],0,t0);   /* (the link: lit on the other screen) */
-        k_io_note_out(t0,k_is_drum(a,t0)?k_audio_gm_drum[a->key_note[id]&7]:a->key_note[id],0);   /* (MIDI out: the key's note off) */
+        {int c, cn = a->key_chn[id] ? a->key_chn[id] : 1;
+         for(c=0;c<cn;c++){const int nn=a->key_chn[id]?a->key_chord[id][c]:a->key_note[id];
+            note_push(a,t0,nn,0);
+            k_link_played(a,k_is_drum(a,t0)?K_LINK_LANE:K_LINK_NOTE,nn,0,t0);
+            k_io_note_out(t0,k_is_drum(a,t0)?k_audio_gm_drum[nn&7]:nn,0);
+            if(!k_is_drum(a,t0))rec_release(a,t0,nn);}}
+        a->key_chn[id]=0;
         if(k_is_drum(a,t0))return;
-        rec_release(a,t0,a->key_note[id]);
         entry_done(a,t0);   /* all up: on to the next step */
         layout(a);
         {int i;for(i=0;i<a->focus_count;i++)if(a->focus[i].kind==K_NODE_STEP&&a->focus[i].index==a->cur[a->track]){a->focused=i;break;}}
@@ -1654,12 +1674,12 @@ static void key_event(KApp *a,int id,int down,uint32_t ms) {
         if(n<0)return;   /* (White: a black key is silent) */
         a->keys_down|=1u<<id;
         a->key_note[id]=(uint8_t)n;
-        note_push(a,t,a->key_note[id],vel);
-        k_link_played(a,K_LINK_NOTE,a->key_note[id],vel,t);
-        if(!a->params[t][K_PAGE_ARP][0])k_io_note_out(t,a->key_note[id],vel);   /* MIDI out: the bed's notes on the track's channel
-                                                 * an arp's track: the notes it plays go out (the audio's), not the key's
-                                                 * (its off still goes: an extra off is harmless) */
-        if(a->recording&&!counting_in(a))rec_note(a,t,a->key_note[id],vel);   /* (not while a bar is counted in) */
+        a->key_chn[id]=(uint8_t)k_chord_notes(a,t,n,a->key_chord[id],4);
+        {int c; for(c=0;c<a->key_chn[id];c++){
+            note_push(a,t,a->key_chord[id][c],vel);
+            k_link_played(a,K_LINK_NOTE,a->key_chord[id][c],vel,t);
+            if(!a->params[t][K_PAGE_ARP][0])k_io_note_out(t,a->key_chord[id][c],vel);   /* MIDI out: the notes the key plays. An arp's track sends the notes it plays */
+            if(a->recording&&!counting_in(a))rec_note(a,t,a->key_chord[id][c],vel);}}
     }
     layout(a);
     {int i;for(i=0;i<a->focus_count;i++)if(a->focus[i].kind==K_NODE_STEP&&a->focus[i].index==a->cur[t]){a->focused=i;break;}}
@@ -1990,12 +2010,12 @@ static void dispatch(KApp *a,KAction e) {
         if(a->menu_open && a->menu_is_hold){
             if(a->menu_changed)menu_goto(a,a->menu_selected);
             else {a->menu_open=0;a->menu_is_hold=0;}
-        }else if(group==K_GROUP_PATTERN&&(a->page==K_PAGE_ROLL||a->page==K_PAGE_STEP||a->page==K_PAGE_DRUM)){
-            /* SEQ again on SEQ: ROLL, STEP, the tracker view, ROLL again (a drum track: DRUM, the tracker, DRUM). The tracker is the
-             * last of the turn (a view, not a tool), so STEP is still a press away on a device with no page menu */
+        }else if(group==K_GROUP_PATTERN&&(a->page==K_PAGE_ROLL||a->page==K_PAGE_STEP||a->page==K_PAGE_DRUM||a->page==K_PAGE_MOTION)){
+            /* SEQ again: ROLL, STEP, MOTION, the tracker, ROLL again. A drum track: DRUM, MOTION, the tracker, DRUM. */
             if(a->rows_view){a->rows_view=0;k_open_page(a,group_page(a,group,0));}
+            else if(a->page==K_PAGE_MOTION)a->rows_view=1;
             else if(a->page==K_PAGE_ROLL&&!k_is_drum(a,a->track))k_open_page(a,K_PAGE_STEP);
-            else a->rows_view=1;
+            else k_open_page(a,K_PAGE_MOTION);
         }
         else if(!flip_page(a,group))k_open_page(a,group_page(a,group,0));
         return;
@@ -2158,6 +2178,35 @@ static void dispatch(KApp *a,KAction e) {
         }
         if(e.type==K_ACT_VALUE_DELTA&&a->focus[a->focused].kind!=K_NODE_PARAM)for(i=0;i<a->focus_count;i++)if(a->focus[i].kind==K_NODE_PARAM){a->focused=i;break;}
     }
+    if(a->page==K_PAGE_MOTION && (e.type==K_ACT_FOCUS_NEXT||e.type==K_ACT_FOCUS_PREV||e.type==K_ACT_LEFT||e.type==K_ACT_RIGHT||e.type==K_ACT_PARAM_DELTA||e.type==K_ACT_ACCEPT||e.type==K_ACT_UP||e.type==K_ACT_DOWN||e.type==K_ACT_TYPE_DELTA)){
+        KAutoRow row[K_MOTIONS+K_LOCKS];
+        const int t=a->track,pat=a->pattern[t]&3,n=k_auto_rows(a,t,pat,row,K_MOTIONS+K_LOCKS);
+        int sel=a->motion_sel;
+        if(sel<0)sel=0;
+        if(sel>n)sel=n;
+        if(e.type==K_ACT_TYPE_DELTA)k_motion_clear(a,t,pat);
+        else if(e.type==K_ACT_FOCUS_NEXT||e.type==K_ACT_RIGHT||e.type==K_ACT_DOWN)sel=sel<n?sel+1:0;
+        else if(e.type==K_ACT_FOCUS_PREV||e.type==K_ACT_LEFT||e.type==K_ACT_UP)sel=sel>0?sel-1:n;
+        else if(e.type==K_ACT_ACCEPT){
+            if(sel==n){int lane=0,k=0,at=(pat<<4)|(a->step>=0?a->step&15:a->cur[t]&15);if(k_motion_target(a,t,0,&lane,&k))k_motion_set(a,t,at,lane,k,k_motion_base(a,t,lane,k));}
+            else if(row[sel].lock)k_lock_clear(a,t,row[sel].at,row[sel].lane,row[sel].k);
+            else k_motion_del(a,row[sel].idx);
+        }else if(e.type==K_ACT_PARAM_DELTA&&e.b){
+            const int d=a->turn_steps?a->turn_steps:e.b;
+            if(e.a==3)a->motion_on^=(uint8_t)(1u<<t);
+            else if(sel<n&&!row[sel].lock){
+                KMotion *m=&a->motion[row[sel].idx];
+                if(e.a==0){int st=clamp((m->at&15)+(d>0?1:-1),0,K_STEPS-1),dup;m->at=(uint8_t)((m->at&0xF0)|st);a->motion_gen++;dup=k_motion_find(a,t,m->at,m->lane,m->k);if(dup>=0&&dup!=row[sel].idx)k_motion_del(a,dup);}
+                else if(e.a==1){int lane=m->lane,k=m->k,ni,nt=k_motion_targets(a,t),dup;for(ni=0;ni<nt;ni++){int ln,kk;if(k_motion_target(a,t,ni,&ln,&kk)&&kk==k&&ln==m->lane)break;}ni=clamp(ni+(d>0?1:-1),0,nt-1);if(k_motion_target(a,t,ni,&lane,&k)){m->k=(uint8_t)k;m->lane=(uint8_t)lane;a->motion_gen++;dup=k_motion_find(a,t,m->at,m->lane,m->k);if(dup>=0&&dup!=row[sel].idx)k_motion_del(a,dup);}}
+                else if(e.a==2)k_motion_set(a,t,m->at,m->lane,m->k,m->v+d);
+            }else if(sel<n&&row[sel].lock&&e.a==2)k_lock_set(a,t,row[sel].at,row[sel].lane,row[sel].k,row[sel].v+d);
+            else if(sel==n&&(e.a==0||e.a==2)){int lane=0,k=0,at=(pat<<4)|(a->cur[t]&15);if(k_motion_target(a,t,0,&lane,&k))k_motion_set(a,t,at,lane,k,k_motion_base(a,t,lane,k));}
+        }
+        a->motion_sel=(int8_t)sel;
+        if(a->motion_sel<a->motion_off)a->motion_off=(uint8_t)a->motion_sel;
+        if(a->motion_sel>=a->motion_off+6)a->motion_off=(uint8_t)(a->motion_sel-5);
+        return;
+    }
     if(a->page==K_PAGE_SONG && (e.type==K_ACT_FOCUS_NEXT||e.type==K_ACT_FOCUS_PREV||e.type==K_ACT_LEFT||e.type==K_ACT_RIGHT||e.type==K_ACT_PARAM_DELTA)){
         /* SONG, the chain: SELECT (left / right) the entry, its end's column last (stops at the
          * ends); K1 its scene, K2 its bars (on the end's column: K1 adds an entry, K2 Stop / Loop); K3 K4 nothing */
@@ -2188,8 +2237,8 @@ static void dispatch(KApp *a,KAction e) {
             if(a->page==K_PAGE_MIXER){if(!e.b)k_open_page(a,K_PAGE_HOME);}
             else k_open_page(a,K_PAGE_MIXER);
             break;
-        case K_ACT_REC:a->recording=!a->recording;break;
-        case K_ACT_PLAY:a->playing=!a->playing;a->count_in=0;
+        case K_ACT_REC:a->recording=!a->recording;if(!a->recording)k_motion_restore(a);break;
+        case K_ACT_PLAY:a->playing=!a->playing;a->count_in=0;if(!a->playing)k_motion_restore(a);
             if(a->playing){a->play_ms=e.time_ms;a->last_idx=-1;a->clk.pulses=a->clk.pend=0;a->clk.seen=a->clk.cont=0;
                 a->play_cont=(uint8_t)cont;a->play_from=(uint8_t)(cont&&a->stop_step>0?a->stop_step:0);
                 if(a->play_from)a->play_ms=e.time_ms-(uint32_t)(a->play_from*15000u+(uint32_t)a->bpm-1u)/(uint32_t)a->bpm;   /* (the clock as if that step were reached now) */

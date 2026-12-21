@@ -81,7 +81,8 @@ typedef struct {
     /* the step data (KApp's, k_audio_sync): locks, drum hits' timing, strengths */
     KLock lk[K_LOCKS];
     KHitX hx[K_HITX];
-    uint8_t lk_n, hx_n;
+    KMotion mo[K_MOTIONS];
+    uint8_t lk_n, hx_n, mo_n, motion_on;
     uint16_t lk_steps[K_TRACKS][4];   /* each pattern's steps with a lock */
     uint16_t fx_steps[K_TRACKS][4];   /* with a hit off its time or struck again, and those early (a negative nudge) */
     uint16_t early_steps[K_TRACKS][4];
@@ -116,6 +117,7 @@ typedef struct {
                                                                          * Loop; the bars left of the entry */
     int chain_pos;                 /* the entry playing */
     uint16_t lane_on[K_TRACKS][4][K_LANES];   /* a drum track's lanes, each pattern's (k_lanes) */
+    int16_t fm6[K_TRACKS][6][4];         /* KApp.fm6 */
     int16_t lane_p[K_TRACKS][K_LANES][K_LANE_VALS];  /* a drum lane: piece, tune, tone, decay, level; attack, pitch depth, pitch time, click; pan.
                                                 * An outside drum's track: each lane's own values of the drum (k_lane_val, k_plugin_lane_params) */
     KNote roll[K_TRACKS][K_ROLL_NOTES];   /* the track's notes, every pattern's (KApp.roll's, packed: a zero length ends them) */
@@ -140,6 +142,9 @@ typedef struct {
 
     /* --- the host (kreisel_audio.c) --- */
     int16_t tp[K_TRACKS][K_AUDIO_NP]; /* the track's engine parameters, as the engines index them */
+    uint8_t vmode[K_TRACKS], vglide[K_TRACKS];   /* VOICE: Poly Mono Leg Uni, and Glide */
+    int16_t lfo2[K_TRACKS][8];        /* LFO 2: RATE WAVE SYNC FADE, then PIT FLT SHP AMP */
+    int16_t mxslot[K_TRACKS][12];     /* MOD: four slots of SRC DST AMT */
     uint8_t dp[K_TRACKS][8];          /* a drum track's kit: [0] TUNE [1] DCAY [2] CRSH [3] HUMN, [4] the LFO's lane (0 all, 1..8) */
     uint8_t eng_req[K_TRACKS];        /* the synth engine asked for (0..K_ENGINE_COUNT-2) */
     uint16_t gain_l[K_TRACKS], gain_r[K_TRACKS];   /* level * pan, Q12 */

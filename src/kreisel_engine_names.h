@@ -14,5 +14,6 @@
 #define K_ENGINE_NAME_KOGN "Organ"
 #define K_ENGINE_NAME_KFM2 "Digital"
 #define K_ENGINE_NAME_KFMT "Formant"
+#define K_ENGINE_NAME_KFM6 "FM6"
 #define K_ENGINE_NAME_DRUM "Drum"
 #endif

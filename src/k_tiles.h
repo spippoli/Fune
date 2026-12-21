@@ -11,5 +11,6 @@ void k_tile_trio(const struct KDraw *g, const int16_t *v, int n, int level);
 void k_tile_lofi(const struct KDraw *g, const int16_t *v, int n, int level);
 void k_tile_organ(const struct KDraw *g, const int16_t *v, int n, int level);
 void k_tile_fm2(const struct KDraw *g, const int16_t *v, int n, int level);
+void k_tile_fm6(const struct KDraw *g, const int16_t *v, int n, int level);
 void k_tile_formant(const struct KDraw *g, const int16_t *v, int n, int level);
 #endif

@@ -125,7 +125,7 @@ int main(void)
         k_init(&b);
         for (pg = 0; pg < K_PAGE_COUNT; pg++) {
             if (!k_page_desc((KPage)pg)) continue;
-            for (i = 0; i < 4; i++) {
+            for (i = 0; i < 4 && i < k_param_count((KPage)pg); i++) {
                 int tw = g_text_w(GF_S, ui_item_name(&b, (KPage)pg, i)) + (ui_item_icon(&b, (KPage)pg, i) >= 0 ? 15 : 0);
                 if (tw > fit) printf("page label too wide: %d %s %d\n", pg, ui_item_name(&b, (KPage)pg, i), tw);
                 assert(tw <= fit);
@@ -522,7 +522,7 @@ int main(void)
         {   int k2;   /* a big screen: EDIT, ENV, LFO are in SOUND, not pages of their own (not listed; opening one opens SOUND) */
             k_open_page(&b, K_PAGE_ENV1); assert(b.page == K_PAGE_SOUND);
             k_dispatch(&b, (KAction){K_ACT_PAGE_MENU, 0, 0, 1299}); assert(b.menu_open && b.menu_group == K_GROUP_ALL);
-            assert(k_menu_count(&b) == 11);   /* (the mac: no MIXER cell, K_LAY_PAGE_WORDS: HOME opens it) */
+            assert(k_menu_count(&b) == 16);   /* (the mac: no MIXER cell, K_LAY_PAGE_WORDS: HOME opens it; LFO 2, MOD, VOICE, CHORD, MOTION) */
             for (k2 = 0; k2 < k_menu_count(&b); k2++) assert(!k_page_folded(&b, k_menu_page(&b, k2)));
             for (k2 = 0; k2 < k_menu_count(&b); k2++) assert(k_menu_page(&b, k2) != K_PAGE_MIXER);   /* (K_LAY_PAGE_WORDS: one Home) */
             k_dispatch(&b, (KAction){K_ACT_BACK, 0, 0, 1299}); }

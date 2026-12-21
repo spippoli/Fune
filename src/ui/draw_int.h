@@ -353,6 +353,7 @@ void pic_arp(KApp *a);
 void pic_scl(KApp *a);
 /* draw_song.c */
 void page_song(KApp *a);
+void page_motion(KApp *a);
 extern KRect strip_sq[16], strip_bk[11];   /* the strip's scenes and black keys as drawn (0 wide: not up) */
 int strip_h(void);
 void draw_strip_at(const KApp *a, KRect box);

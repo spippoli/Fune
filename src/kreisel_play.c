@@ -52,6 +52,48 @@ int k_play_note(const KApp *a, int t, int n, int oct)
     return k_scale_map(s[2], s[0], s[1], s[3], n, oct);
 }
 
+/* chord keys: the shape on the mapped root. A voice that is not poly plays the root alone. */
+int k_chord_notes(const KApp *a, int t, int root, uint8_t *out, int max)
+{
+    static const int8_t SHAPE[7][4] = {{0, 4, 7, -1}, {0, 3, 7, -1}, {0, 4, 7, 10}, {0, 4, 7, 11}, {0, 3, 7, 10}, {0, 5, 7, -1}, {0, 7, 12, -1}};
+    int mode, voic, n = 0, i, tones[4], nt = 0;
+    if (!out || max < 1 || root < 0) return 0;
+    out[n++] = (uint8_t)root;
+    if ((unsigned)t >= K_TRACKS || k_is_drum(a, t) || max < 2) return n;
+    mode = a->params[t][K_PAGE_CHORD][0];
+    voic = a->params[t][K_PAGE_CHORD][1];
+    if (mode <= 0 || a->params[t][K_PAGE_VOICE][0] != 0) return n;   /* Off, or not Poly: the root alone */
+    if (mode == 1 || mode == 2) {   /* the scale's triad or seventh, every tone in key */
+        const int rootn = a->params[t][K_PAGE_SCL][0], scl = a->params[t][K_PAGE_SCL][1] & 15;
+        const unsigned mask = k_scale_masks[scl ? scl : 1];   /* chromatic: the major scale of the root */
+        int deg = 0, r = root;
+        while (deg < 12 && !((mask >> ((r - rootn + 1200) % 12)) & 1u)) { r--; deg++; }
+        tones[nt++] = 0;
+        { int seen = 0, want = mode == 1 ? 3 : 4;
+          for (i = 1; i < 24 && nt < want; i++)
+            if ((mask >> ((r + i - rootn + 1200) % 12)) & 1u) { seen++; if ((seen & 1) == 0) tones[nt++] = (r - root) + i; } }
+        root = r;
+        out[0] = (uint8_t)root;
+    } else if (mode >= 3 && mode <= 9) {
+        for (i = 0; i < 4 && SHAPE[mode - 3][i] >= 0; i++) tones[nt++] = SHAPE[mode - 3][i];
+    } else return n;
+    if (voic == 1 && nt >= 3) { const int x = tones[1]; tones[1] = tones[2]; tones[2] = x + 12; }   /* open: 1 5 3 */
+    else if (voic == 2 && nt >= 2) { tones[0] += 12; }   /* first inversion: the old root an octave up, sorted below */
+    else if (voic == 3 && nt >= 3) { tones[0] += 12; tones[1] += 12; }
+    else if (voic == 4 && nt >= 1) {   /* the root an octave down; a seventh drops its fifth */
+        if (nt == 4) { tones[2] = tones[3]; nt = 3; }
+        if (n < max && root - 12 >= 0) out[n++] = (uint8_t)(root - 12);
+    }
+    for (i = 0; i < nt && n < max; i++) {
+        int note = root + tones[i], k, dup = 0;
+        if (note < 0 || note > 127) continue;
+        for (k = 0; k < n; k++) dup |= out[k] == note;
+        if (!dup) out[n++] = (uint8_t)note;
+    }
+    /* root position keeps the played note first; inversions may have moved it */
+    return n;
+}
+
 int k_key_scale(const KApp *a, int id)
 {
     const int t = a->track;

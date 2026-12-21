@@ -245,7 +245,7 @@ static void test_save(void)
     printf("a full song (pools at their caps): %zu bytes, largest possible %zu\n", n, k_song_max_size());
     assert(n > 0 && n <= k_song_max_size());
 #if !K_WITH_SAMPLES
-    if (K_TRACKS == 4) assert(k_song_max_size() <= 3584);   /* (with samples: song_test takes their SMPL off) */
+    if (K_TRACKS == 4) assert(n <= 3584);   /* the full song above has no motion: it still fits the FM-1 slot */
 #endif
     k_init(&b); assert(k_song_load(&b, buf, n) == K_SONG_OK && b.n_locks == K_LOCKS && b.n_hitx == K_HITX);
 }

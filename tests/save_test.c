@@ -122,7 +122,12 @@ int main(void)
 {
     KApp a, b;
     int i;
-    assert(k_song_max_size() <= K_SAVE_BUF && k_preset_max_size() <= K_SAVE_BUF);
+    assert(k_preset_max_size() <= K_SAVE_BUF);
+#if K_WITH_SAMPLES
+    assert(k_song_max_size() <= K_SAVE_BUF);
+#else
+    assert(K_SAVE_BUF >= 3584 || K_TRACKS != 4);
+#endif
     printf("song max %zu, preset max %zu bytes\n", k_song_max_size(), k_preset_max_size());
     assert(k_store_set(&STORE) == 0);
     k_init(&a);

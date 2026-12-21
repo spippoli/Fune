@@ -345,7 +345,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.ser
   });
 
   /* ---- files: a .fune is the bytes a slot keeps (the desktop's), a song or a preset ---- */
-  fn('xbuf', 'number', []); fn('xcap', 'number', []); fn('export', 'number', []); fn('import', 'number', ['number']); fn('file_name', 'number', []);
+  fn('xbuf', 'number', []); fn('xcap', 'number', []); fn('export', 'number', []); fn('import', 'number', ['number']); fn('file_name', 'number', []); fn('parked', 'number', []);
   const menu = document.getElementById('filemenu'), pick = document.getElementById('f-pick');
   document.getElementById('b-file').addEventListener('click', () => menu.classList.toggle('open'));
   document.addEventListener('pointerdown', e => { if (!e.target.closest('#filemenu, #b-file')) menu.classList.remove('open'); }, true);
@@ -369,7 +369,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.ser
       M.HEAPU8.set(u, f.xbuf());
       const t = f.import_at(u.length, at ? at[0] : -1, at ? at[1] : -1), rc = t <= -100 ? t + 100 : 0;
       dirty = true; audioPump();
-      toast(rc === 0 ? (t >= 0 ? (file.name.replace(/\.fune$/i, '') + ' on track ' + (t + 1)) : 'Opened ' + (M.UTF8ToString(f.file_name()) || file.name)) : rc === -3 ? 'Made by a newer Fune' : 'Not a Fune file');
+      toast(rc === 0 ? (t >= 0 ? (file.name.replace(/\.fune$/i, '') + ' on track ' + (t + 1)) : (f.parked && f.parked() ? 'Opened, tracks kept' : 'Opened ' + (M.UTF8ToString(f.file_name()) || file.name))) : rc === -3 ? 'Made by a newer Fune' : 'Not a Fune file');
     } catch (e) { toast('Could not read it'); }
   }
   window.funeFile = { exportSong, importFile };

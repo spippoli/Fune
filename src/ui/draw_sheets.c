@@ -308,7 +308,7 @@ static const char *tool_says(KTool t)
     case K_TOOL_SN_RANDOM: return "Values moved at random"; case K_TOOL_SN_COPY: return "Keep the sound";
     case K_TOOL_SN_PASTE: return "The copied sound here"; case K_TOOL_MX_LEVELS: return "Every level at 0 dB";
     case K_TOOL_MX_PANS: return "Every pan centred"; case K_TOOL_MX_SENDS: return "Nothing sent to B1, B2";
-    case K_TOOL_MX_UNMUTE: return "No mute, no solo"; case K_TOOL_FX_SWAP: return "Slot 1 and 2 swapped";
+    case K_TOOL_MX_UNMUTE: return "No mute, no solo"; case K_TOOL_MX_DROP: return "A kept track, dropped"; case K_TOOL_FX_SWAP: return "Slot 1 and 2 swapped";
     case K_TOOL_FX_INIT: return "Slots emptied"; case K_TOOL_FX_COPY: return "Keep the inserts";
     case K_TOOL_FX_PASTE: return "The copied inserts here";
     default: return "";

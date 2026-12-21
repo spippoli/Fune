@@ -236,7 +236,12 @@ static int keep_lane = -1;
 static void keep_kind(KApp *a, int kind, int t) {
     void *u = a->undo_roll;
     a->undo_kind = (uint8_t)kind; a->undo_t = (int8_t)t; a->undo_rec = 0;
-    if (kind == 2) { memcpy(a->undo_scene, a->scene, sizeof a->scene); memcpy(a->undo_chain, a->chain, sizeof a->chain); a->undo_loop = a->chain_loop; }
+    if (kind == 2) {
+        memcpy(a->undo_scene, a->scene, sizeof a->scene); memcpy(a->undo_chain, a->chain, sizeof a->chain); a->undo_loop = a->chain_loop;
+#if K_TRACKS < K_PARK_TRACKS
+        memcpy(a->park_undo_scene, a->park_scene, sizeof a->park_scene);
+#endif
+    }
     else if (kind == 3) { SndSnap s; snd_snap(a, t, keep_lane >= 0 ? keep_lane : a->cur_lane[t], &s); memcpy(u, &s, sizeof s); }
     else if (kind == 4) { MixSnap m; mix_snap(a, &m); memcpy(u, &m, sizeof m); }
     else if (kind == 5) { FxSnap f; fx_snap(a, t, &f); memcpy(u, &f, sizeof f); }
@@ -297,6 +302,10 @@ static int put_back(KApp *a, int swap) {
         uint8_t *x = &a->scene[0][0], *y = &a->undo_scene[0][0], *c = (uint8_t *)a->chain, *u = (uint8_t *)a->undo_chain, l = a->chain_loop;
         size_t i;
         for (i = 0; i < sizeof a->scene; i++) { const uint8_t now = x[i]; x[i] = y[i]; if (swap) y[i] = now; }
+#if K_TRACKS < K_PARK_TRACKS
+        { uint8_t *px = &a->park_scene[0][0], *py = &a->park_undo_scene[0][0];
+          for (i = 0; i < sizeof a->park_scene; i++) { const uint8_t now = px[i]; px[i] = py[i]; if (swap) py[i] = now; } }
+#endif
         for (i = 0; i < sizeof a->chain; i++) { const uint8_t now = c[i]; c[i] = u[i]; if (swap) u[i] = now; }
         a->chain_loop = a->undo_loop; if (swap) a->undo_loop = l;
         if (a->scene_now >= 0 && !k_scene_used(a, a->scene_now)) a->scene_now = -1;
@@ -331,7 +340,11 @@ static int page_tool(KApp *a, KTool tool, int x) {   /* SONG, SOUND, MIXER, FX's
     case K_TOOL_SC_CLEAR:   /* x 0 the chain, 1 the chain and the scenes */
         keep_kind(a, 2, t);
         memset(a->chain, 0, sizeof a->chain);
-        if (x) { memset(a->scene, K_SCENE_FREE, sizeof a->scene); a->scene_now = a->scene_next = -1; }
+        if (x) { memset(a->scene, K_SCENE_FREE, sizeof a->scene); a->scene_now = a->scene_next = -1;
+#if K_TRACKS < K_PARK_TRACKS
+                 memset(a->park_scene, K_SCENE_FREE, sizeof a->park_scene);
+#endif
+        }
         return 1;
     case K_TOOL_SN_INIT: case K_TOOL_SN_RANDOM: {
         const KEngine *e = k_engine_at(a->sound[t]);
@@ -379,6 +392,8 @@ static int page_tool(KApp *a, KTool tool, int x) {   /* SONG, SOUND, MIXER, FX's
         fx_snap(a, t, &f); keep_kind(a, 5, d); fx_put(a, d, &f); a->preset_dirty[d] = 1;
         return 1;
     }
+    case K_TOOL_MX_DROP:
+        return k_park_kill(a, x);
     case K_TOOL_MX_LEVELS: case K_TOOL_MX_PANS: case K_TOOL_MX_SENDS: case K_TOOL_MX_UNMUTE:
         keep_kind(a, 4, t);
         for (k = 0; k < K_TRACKS; k++) {
@@ -559,6 +574,7 @@ static const ToolDesc TD[K_TOOL_COUNT] = {   /* name, its values: label, range, 
     [K_TOOL_MX_PANS] = {"Pans center", 0, 0, 0, 0, 0, 0, 0, 0},
     [K_TOOL_MX_SENDS] = {"Sends off", 0, 0, 0, 0, 0, 0, 0, 0},
     [K_TOOL_MX_UNMUTE] = {"Unmute", 0, 0, 0, 0, 0, 0, 0, 0},
+    [K_TOOL_MX_DROP] = {"Drop", "TRACK", 0, K_TRACKS, K_PARK_TRACKS - 1, K_TRACKS, 0, 0, 0},
     [K_TOOL_FX_SWAP] = {"Swap", 0, 0, 0, 0, 0, 0, 0, 0},
     [K_TOOL_FX_INIT] = {"Init", "SLOT", 0, 0, 2, 2, 0, 0, 0},
     [K_TOOL_FX_COPY] = {"Copy", 0, 0, 0, 0, 0, 0, 0, 0},
@@ -590,19 +606,23 @@ static const KTool *rows_at(const KApp *a, KPage page, int *n) {   /* a page's t
     }
 }
 static const KTool *rows_of(const KApp *a, int *n) { return rows_at(a, a->page, n); }   /* the page in hand's */
+static int tools_drop(const KApp *a, KPage page) { return (page == K_PAGE_MIXER || page == K_PAGE_TRACKS) && k_park_count(a) > 0; }
 int k_tools_of(const KApp *a, KPage page, KTool *out, int max) {
-    int n, i;
+    int n, i, m = 0;
     const KTool *r = rows_at(a, page, &n);
     if (!r) return 0;
-    for (i = 0; i < n && i < max; i++) out[i] = r[i];
-    return i;
+    for (i = 0; i < n && m < max; i++) {
+        if (tools_drop(a, page) && r[i] == K_TOOL_UNDO) out[m++] = K_TOOL_MX_DROP;   /* before Undo, while a kept track is there */
+        if (m < max) out[m++] = r[i];
+    }
+    return m;
 }
 int k_tools_page(const KApp *a) { int n; return rows_of(a, &n) != 0; }
-int k_tools_count(const KApp *a) { int n; rows_of(a, &n); return n; }
+int k_tools_count(const KApp *a) { int n; rows_of(a, &n); return n + tools_drop(a, a->page); }
 KTool k_tools_item(const KApp *a, int row) {
-    int n;
-    const KTool *r = rows_of(a, &n);
-    return r && n > 0 ? r[clampi(row, 0, n - 1)] : K_TOOL_UNDO;
+    KTool t[12];
+    const int n = k_tools_of(a, a->page, t, 12);
+    return n > 0 ? t[clampi(row, 0, n - 1)] : K_TOOL_UNDO;
 }
 const char *k_tool_name(KTool t) { return (unsigned)t < K_TOOL_COUNT ? TD[t].name : ""; }
 const char *k_tool_val_name(KTool t, int which, int drum) {
@@ -623,7 +643,7 @@ void k_tool_val_text(const KApp *a, KTool t, int which, char *out, int n) {
     else if ((t == K_TOOL_RANDOM && !which) || t == K_TOOL_SN_RANDOM) snprintf(out, (size_t)n, "%d%%", v);
     else if (t == K_TOOL_FX_INIT) snprintf(out, (size_t)n, "%s", v == 2 ? "Both" : v ? "2" : "1");
     else if (t == K_TOOL_DUP && !k_is_drum(a, a->track)) snprintf(out, (size_t)n, "%c", 'A' + (v & 3));   /* (where it goes: a pattern's letter, */
-    else if (t == K_TOOL_DUP || t == K_TOOL_SN_DUP || t == K_TOOL_FX_DUP) snprintf(out, (size_t)n, "%d", v + 1);   /* a lane, track) */
+    else if (t == K_TOOL_DUP || t == K_TOOL_SN_DUP || t == K_TOOL_FX_DUP || t == K_TOOL_MX_DROP) snprintf(out, (size_t)n, "%d", v + 1);   /* a lane, track) */
     else if (t == K_TOOL_SHIFT || t == K_TOOL_TRANSPOSE) snprintf(out, (size_t)n, v > 0 ? "+%d" : "%d", v);
     else if (t == K_TOOL_HUMANIZE) snprintf(out, (size_t)n, "%c%d", v ? '~' : ' ', v);
     else snprintf(out, (size_t)n, "%d", v);
@@ -642,6 +662,7 @@ int k_tool_turn(KApp *a, KTool t, int which, int d) {
     if (!k_tool_val_name(t, which, drum) || !d) return 0;
     if (t == K_TOOL_CLEAR) { lo = 0; hi = 1; }
     if (t == K_TOOL_DUP || t == K_TOOL_SN_DUP) hi = drum ? K_LANES - 1 : t == K_TOOL_DUP ? 3 : K_TRACKS - 1;   /* (where it goes: a lane, a pattern, a track) */
+    if (t == K_TOOL_MX_DROP) { lo = K_TRACKS; hi = K_PARK_TRACKS - 1; }
     if ((t == K_TOOL_RANDOM && !which) || t == K_TOOL_SN_RANDOM) d *= 5;   /* (density, amount in 5 % steps) */
     if (t == K_TOOL_CHANCE && !which) d *= 25;   /* (a chance: 25 % steps) */
     w = clampi(*v + d, lo, hi);
@@ -655,6 +676,7 @@ int k_tool_range(const KApp *a, KTool t, int which, int *lo, int *hi) {
     *lo = which ? TD[t].y0 : TD[t].x0; *hi = which ? TD[t].y1 : TD[t].x1;
     if (t == K_TOOL_CLEAR) { *lo = 0; *hi = 1; }
     if (t == K_TOOL_DUP || t == K_TOOL_SN_DUP) *hi = k_is_drum(a, a->track) ? K_LANES - 1 : t == K_TOOL_DUP ? 3 : K_TRACKS - 1;
+    if (t == K_TOOL_MX_DROP) { *lo = K_TRACKS; *hi = K_PARK_TRACKS - 1; }
     return 1;
 }
 /* a value set outright (a slider), within its range (density and amount in their 5 % steps); 1 when it moved */

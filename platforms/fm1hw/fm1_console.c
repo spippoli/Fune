@@ -469,7 +469,7 @@ static void con_page(const char *p)
         n = con_pick(a, names, K_PAGE_COUNT);
     }
     if (n < 0 || n >= (int32_t)K_PAGE_COUNT) {
-        con_err("page 0..18 or a name (home step drum roll song synth env1 env2 envdest fx mixer bus1 bus2 lfo arp scl clock tracks edit)");
+        con_err("page 0..22 or a name (home step drum roll song synth env1 env2 envdest fx mixer bus1 bus2 lfo arp scl clock tracks edit lfo2 mod voice chord)");
         return;
     }
     k_open_page(&app, (KPage)n);

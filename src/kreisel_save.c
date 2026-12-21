@@ -44,7 +44,11 @@ void k_save_scan(void)
 }
 int k_store_set(const KStore *s)
 {
-    if (k_song_max_size() > sizeof buf || k_preset_max_size() > sizeof buf) { store = 0; return -1; }
+    if (k_preset_max_size() > sizeof buf) { store = 0; return -1; }
+#if K_WITH_SAMPLES
+    if (k_song_max_size() > sizeof buf) { store = 0; return -1; }
+#endif
+    /* (the FM-1 slot is 3584: a song that does not fit is refused when it is saved) */
     store = s;
     k_save_scan();
     return 0;
@@ -417,7 +421,7 @@ static void run(KApp *a)   /* the armed action, SAVE */
                                                  * changed since kept: asked once more, a dialog) */
         if (kind == K_STORE_SONG) {
             const int rc = load_song(a, slot);
-            if (rc == 0) say(a, K_BALLOON_LOADED);   /* (a fresh app: the overlay is closed, HOME) */
+            if (rc == 0) say(a, k_park_count(a) ? K_BALLOON_TRACKS : K_BALLOON_LOADED);   /* (a fresh app: the overlay is closed, HOME) */
             else say(a, rc == -2 ? K_BALLOON_TRACKS : K_BALLOON_SAVE_FAIL);   /* (a song of more tracks than here) */
         } else {
             long n = rd(kind, slot);

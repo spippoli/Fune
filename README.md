@@ -41,7 +41,7 @@ M-VAVE FM-1. It also runs on the other platforms in the table below.
 
 - **Sequencer**: 16 steps, four patterns a track; a piano roll, a step grid, drum lanes and a tracker view; per-step value locks,
   timing and conditions; a song of sixteen scenes and a chain
-- **Synths**: Retro, Phase, Trio, Lofi, Organ, Digital and Formant, each with its own panel
+- **Synths**: Retro, Phase, Trio, Lofi, Organ, Digital, Formant and FM6, each with its own panel
 - **Drums**: eight lanes of synthesised pieces a kit
 - **Sampler** (macOS, Linux, the Cardputer Zero): a WAV file across the keys or in slices, Granular, SoundFont (`.sf2`),
   recording from the microphone, a file browser

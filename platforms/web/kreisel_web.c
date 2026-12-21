@@ -448,6 +448,7 @@ EMSCRIPTEN_KEEPALIVE int kw_import_at(int n, int x, int y)
 }
 EMSCRIPTEN_KEEPALIVE int kw_preset_export(void) { return (int)k_preset_save(&app, app.track, app.preset_name[app.track], xbuf, K_SAVE_BUF); }   /* (the tests: the track in hand's sound as a preset file) */
 static char xname[K_NAME_LEN + 2];
+EMSCRIPTEN_KEEPALIVE int kw_parked(void) { return k_park_count(&app); }   /* tracks kept that this build does not play */
 EMSCRIPTEN_KEEPALIVE const char *kw_file_name(void)   /* the song's name for a file ("" none) */
 {
     snprintf(xname, sizeof xname, "%s", app.song_name);

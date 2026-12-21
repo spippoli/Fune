@@ -55,7 +55,7 @@ static void chip(const char *s, KRect r, int selected, GFont f)
 /* a card is open while its parameter was touched or turned within the hold (several knobs can be turned together) */
 int touched_recent(const KApp *a, int i) { return i >= 0 && i < K_ITEM_SLOTS && (a->touched >> i & 1u) && now - a->touch_ms[i] < feel.hold_ms; }
 /* the pages whose picture does not need the whole room (the envelopes, the LFO) keep their cards open, the values showing */
-int cards_open(const KApp *a) { return a && (a->page == K_PAGE_ENV1 || a->page == K_PAGE_ENV2 || a->page == K_PAGE_LFO || a->page == K_PAGE_ARP); }   /* (ARP: always open) */
+int cards_open(const KApp *a) { return a && (a->page == K_PAGE_ENV1 || a->page == K_PAGE_ENV2 || a->page == K_PAGE_LFO || a->page == K_PAGE_ARP || a->page == K_PAGE_LFO2 || a->page == K_PAGE_MOD || a->page == K_PAGE_VOICE || a->page == K_PAGE_CHORD || a->page == K_PAGE_SCL); }
 int card_wanted(const KApp *a, int i) { return touched_recent(a, i) || (cards_open(a) && i < k_param_count(a->page)) ||
     (a->page == K_PAGE_MIXER && (a->lay & K_LAY_MIX_KEYS) && a->focus_count && a->focus[a->focused].kind == K_NODE_PARAM && a->focus[a->focused].index == i); }   /* (the Zero: the control the arrows move, lit) */
 int hot_param(const KApp *a, int i)

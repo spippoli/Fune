@@ -309,6 +309,10 @@ int main(int argc, char **argv)
             if (pg == K_PAGE_SONG) { a.chain_play = 1; a.chain_pos = 2; a.chain_bar0 = 4; a.bars_played = 6; a.scene_now = 2; }   /* SONG: entry 3 playing,
                                                 * its second bar of four: framed, its playhead */
             if (pg == K_PAGE_ARP) { static const uint8_t H[8] = {60, 64, 67, 72, 67, 64, 60, 55}; for (i = 0; i < 8; i++) a.arp_hist[0][i] = H[i]; a.arp_n[0] = 8; a.arp_ms[0] = now - 60; a.clock_ms = now; }   /* (the arp playing) */
+            if (pg == K_PAGE_MOTION) {   /* a cutoff sweep and one lock, the step playing marked */
+                k_motion_set(&a, 0, 0, 0, 12, 40); k_motion_set(&a, 0, 4, 0, 12, 90); k_motion_set(&a, 0, 8, 0, 12, 20);
+                k_lock_set(&a, 0, 5, 0, K_LOCK_LEVEL, 70); a.motion_sel = 1;
+            }
             if (pg == K_PAGE_COUNT + 1 || pg == K_PAGE_COUNT + 28 || pg == K_PAGE_ENV_DEST || pg == K_PAGE_CLOCK) continue;   /* (ENV DEST, CLOCK: their values only, on ENV 1 and ENV 2's rows, on SEQ's and SONG's cards; no page; were the settings: none yet; DRUM's LFO wave: DRUM has no LFO) */
             if (pg < K_PAGE_COUNT && k_page_folded(&a, (KPage)pg)) continue;   /* (a big screen: ENV, LFO, EDIT are on SOUND, no page of their own to shoot) */
             if (pg >= K_PAGE_COUNT + 19 && pg <= K_PAGE_COUNT + 22) continue;   /* (were ENSEMBLE's and VECTOR's: plugins now, plugins/) */

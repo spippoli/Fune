@@ -20,9 +20,9 @@
 #define K_SONG_SLOTS 6
 #define K_USER_PRESETS 24
 #if K_WITH_SAMPLES
-#define K_SAVE_BUF ((896 + 136) * K_TRACKS)   /* (Linux and macOS: a Sampler track's SMPL too, kreisel_song.c) */
+#define K_SAVE_BUF ((896 + 136) * K_TRACKS + 6 + 1 + K_MOTIONS * 4 + K_TRACKS * (6 + 1 + 24))   /* (Linux and macOS: a Sampler track's SMPL, motion, and an FM6 patch a track) */
 #else
-#define K_SAVE_BUF (896 * K_TRACKS)   /* >= k_song_max_size() and k_preset_max_size(): checked by k_store_set (3584 at four tracks: a song slot on the FM-1 holds 3584) */
+#define K_SAVE_BUF (896 * K_TRACKS)   /* the FM-1 song slot (3584 at four tracks). A song with motion may exceed the theoretical size without it; a save that does not fit is refused */
 #endif
 enum { K_STORE_SONG, K_STORE_PRESET };
 enum { K_SAVE_NONE, K_SAVE_LOAD, K_SAVE_SAVE, K_SAVE_NAME, K_SAVE_ERASE, K_SAVE_SURE, K_SAVE_LOAD_SURE };   /* SURE: ERASE asked once (a dialog), SAVE erases;

@@ -20,13 +20,13 @@
 [groups]
 core = ["src/kreisel.c", "src/kreisel_song.c", "src/kreisel_save.c", "src/kreisel_clock.c", "src/kreisel_seqtool.c", "src/kreisel_scene.c", "src/kreisel_step.c", "src/theme.c",
         "src/engines_data.c", "src/pagedefs.c", "src/kreisel_param.c", "src/kreisel_io.c",
-        "src/kreisel_play.c", "src/engine_tiles.c", "src/kreisel_link.c", "src/kreisel_live.c"]
+        "src/kreisel_play.c", "src/engine_tiles.c", "src/kreisel_link.c", "src/kreisel_live.c", "src/kreisel_motion.c"]
 audio = ["src/kreisel_audio.c", "src/kreisel_live_dsp.c"]
 fx = ["src/kreisel_fx.c", "third_party/pendel-dsp/pd_core.c", "third_party/pendel-dsp/pd_osc.c",
       "third_party/pendel-dsp/pd_modules.c", "third_party/pendel-dsp/pd_effects.c"]
 ui = ["src/ui/gfx.c", "src/ui/draw.c", "src/ui/draw_input.c", "src/ui/draw_labels.c", "src/ui/draw_header.c",
       "src/ui/draw_cards.c", "src/ui/draw_seq.c", "src/ui/draw_synth.c", "src/ui/draw_skin.c", "src/ui/draw_wide.c",
-      "src/ui/draw_engines.c", "src/ui/draw_formant.c", "src/ui/draw_mixer.c", "src/ui/draw_fx.c", "src/ui/draw_song.c", "src/ui/draw_sheets.c", "src/ui/draw_surface.c", "src/ui/draw_livefx.c",
+      "src/ui/draw_engines.c", "src/ui/draw_formant.c", "src/ui/draw_mixer.c", "src/ui/draw_fx.c", "src/ui/draw_song.c", "src/ui/draw_motion.c", "src/ui/draw_sheets.c", "src/ui/draw_surface.c", "src/ui/draw_livefx.c",
       "src/ui/pixfont.c", "src/ui/pixfont8.c"]
 store_file = ["src/kreisel_store_file.c", "src/kreisel_ctl.c"]
 plugin_load = ["src/kreisel_plugin_load.c"]

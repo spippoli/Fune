@@ -37,7 +37,7 @@ newer format). The song being played is not changed: open the slot with LOAD on 
   and nothing changes (the reason on stderr).
 - SAVE then keeps it in a slot, as any song or preset.
 
-To send a desktop song to the FM-1: SAVE it into a slot, copy `songs/songN.krs` to `NAME.fune`, `push` it.
+To send a desktop song to the FM-1: SAVE it into a slot, copy `songs/songN.krs` to `NAME.fune`, `push` it. The FM-1 plays the first four tracks and keeps tracks 5–8. Saving there writes those tracks back. A slot holds 3584 bytes: a song that no longer fits is not saved, and the kept tracks are not dropped to make room.
 
 ## The console commands (fm1_console.c)
 

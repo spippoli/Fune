@@ -153,6 +153,18 @@ void k_tile_fm2(const KDraw *g, const int16_t *v, int n, int level)
         px = wx + i; py = y;
     }
 }
+/* FM6: six operator squares, lit by the algorithm number. */
+void k_tile_fm6(const KDraw *g, const int16_t *v, int n, int level)
+{
+    const int alg = val(v, n, 1, 5), h = g->h;
+    int i, s = h / 4;
+    if (s > 8) s = 8;
+    if (s < 2 || g->w < 3 + 3 * (s + 2) || h < 2 + 2 * (s + 2)) return;   /* (a small tile: the notes stay) */
+    for (i = 0; i < 6; i++) {
+        const int x = 2 + (i % 3) * (s + 2), y = 1 + (i / 3) * (s + 2);
+        g->fill(g, x, y, s, s, (alg + i) & 1 ? lit_col(level) : K_COL_MID);
+    }
+}
 /* Formant: a mouth, as open and as wide as the vowel (VOWL: A E I O U along its range) puts it, opening further as it sounds */
 void k_tile_formant(const KDraw *g, const int16_t *v, int n, int level)
 {

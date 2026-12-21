@@ -17,7 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"   # (ORDER is empty: no engine table is read from a file now)
 ORDER = []             # engines read from an eng_<x>.c table (none: each is declared here)
-UIDS = {"ANALOG": "KANL", "LOFI": "KLOF", "PHASE": "KPHS", "TRIO": "KTRI", "ORGAN": "KOGN", "FM2": "KFM2", "FORMANT": "KFMT", "DRUM": "DRUM"}   # the engines' ids
+UIDS = {"ANALOG": "KANL", "LOFI": "KLOF", "PHASE": "KPHS", "TRIO": "KTRI", "ORGAN": "KOGN", "FM2": "KFM2", "FORMANT": "KFMT", "FM6": "KFM6", "DRUM": "DRUM"}   # the engines' ids
 # An engine names its macros, four of its eight parameters by label, in `.macro = {"A", "B", "C", "D"}` (what HOME's first row
 # of cards turns for the track in hand). This table declares it.
 MACROS = {"ANALOG": ["CUT", "RES", "DTN", "DRV"], "LOFI": ["CRSH", "DUTY", "VIB", "TONE"], "NOISE": ["COLR", "FREQ", "RES", "DENS"],
@@ -209,8 +209,13 @@ OWN_LAST = []
 # PHASE the cutoff (as its DCW), LOFI and ORGAN neither.
 # K13: an engine's tile picture on TRACKS (src/engine_tiles.c, drawn through KDraw); none: the notes
 TILES = {"ANALOG": "k_tile_retro", "PHASE": "k_tile_phase", "TRIO": "k_tile_trio", "LOFI": "k_tile_lofi", "ORGAN": "k_tile_organ",
-         "FM2": "k_tile_fm2", "FORMANT": "k_tile_formant"}
-NOMOD = {"LOFI": (3, 0), "ORGAN": (3, 1), "PHASE": (2, 0), "FM2": (2, 0), "FORMANT": (1 | 4 | 8, 0)}   # (DRUM reads the LFO's FLT and SHP as its lanes' TONE and DCAY)
+         "FM2": "k_tile_fm2", "FORMANT": "k_tile_formant", "FM6": "k_tile_fm6"}
+NOMOD = {"LOFI": (3, 0), "ORGAN": (3, 1), "PHASE": (2, 0), "FM2": (2, 0), "FORMANT": (1 | 4 | 8, 0), "FM6": (3, 0)}   # (DRUM reads the LFO's FLT and SHP as its lanes' TONE and DCAY)
+# FM6 (src/eng_kfm6.c): six operators, 32 algorithms. Before DRUM. SOUND: PITCH ALG FB OP; EDIT: the operator in hand's RATIO LEVL ATK REL.
+# The six operators' values live in KApp.fm6; the EDIT cards show the one OP selects.
+OWN_FIRST.append(dict(name="FM6", pages=("ALGO", "OPER", "OPER"), drum=False, macro=["ALG", "FB", "LEVL", "RATIO"], lanes=None, page2=4,
+                 edit=[P("PITCH", 7, -24, 24, 0), P("ALG", 0, 1, 32, 5), P("FB", 0, 0, 7, 0), P("OP", 0, 1, 6, 1),
+                       P("RATIO", 0, 0, 16, 1), P("LEVL", 0, 0, 99, 90), P("ATK", 0, 0, 99, 80), P("REL", 0, 0, 99, 40)]))
 
 
 # the names shown, by id (src/kreisel_engine_names.h: one place for the C and these tables); an engine's key here stays its old name

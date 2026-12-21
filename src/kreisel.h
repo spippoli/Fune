@@ -10,6 +10,8 @@
 #ifndef K_TRACKS
 #define K_TRACKS 4           /* tracks: a platform's own (platforms/platforms.toml, -DK_TRACKS=N), 1..8 (mute and solo are bits of a byte) */
 #endif
+#define K_PARK_TRACKS 8      /* a song may name this many tracks; those past K_TRACKS are kept, silent, and written back */
+#define K_PARK_MAX 8192      /* the chunks of those tracks, kept as they were read */
 #if K_TRACKS < 1 || K_TRACKS > 8
 #error "K_TRACKS is 1..8"
 #endif
@@ -44,6 +46,8 @@ typedef struct { uint8_t at, len, note, vel, fx; } KNote;   /* at: pattern << 4 
 #define K_LOCK_KS (K_ENGINE_PARAMS + 2)
 typedef struct { uint8_t track, at, lane, k; int16_t v; } KLock;   /* at as KNote's; lane: a drum track's (0 on a synth track) */
 typedef struct { uint8_t track, at, lane, fx; } KHitX;            /* a drum lane's hit: fx as KNote's (never 0: then it is not kept) */
+#define K_MOTIONS 64   /* motion events, every track together (Felucca's automation pool) */
+typedef struct { uint8_t track, at, lane, k; int16_t v; } KMotion;   /* at and lane as KLock's; k as KLock's. Held from its step until the next event of that value, or the pattern's end */
 #define K_POOL_WARN 8   /* a pool with this many or fewer free: the count left shows */
 /* a step's condition (KApp.chance, 4 bits a step): the chances first, as before (0 .. 3), then by the pattern's pass (its first pass
  * since it began or was switched to: 1) */
@@ -96,6 +100,8 @@ typedef enum {
     K_PAGE_CLOCK,   /* not a page (2026-11-09): the tempo, swing and clock source (the song's), on SEQ's and SONG's cards and the header */
     K_PAGE_TRACKS,   /* the tracks one above the other, as a DAW shows them (from the page menu); HOME shows them 2 x 2 */
     K_PAGE_EDIT,     /* the engine's second half (edit[page2 ..]: ANALOG's filter), on the EDIT button; SOUND has the first */
+    K_PAGE_LFO2, K_PAGE_MOD, K_PAGE_VOICE, K_PAGE_CHORD,   /* LFO again, LFO again: the matrix; EDIT again: the voice; SCL again: the chord keys */
+    K_PAGE_MOTION,   /* SEQ again, after the steps: the motion list (a value set at a step, held until the next event) */
     K_PAGE_COUNT
 } KPage;
 #define K_IS_HOME(p) ((p) == K_PAGE_HOME || (p) == K_PAGE_TRACKS)   /* the two views of the tracks: the same cards (levels, pans, colours) */
@@ -269,8 +275,10 @@ typedef struct KApp {
     uint32_t keys_down;                  /* bit id: the key (as K_ACT_KEY numbers it) is down */
     uint8_t key_note[27];                /* the note each down key started (its release stops that one, whatever the octave is by then) */
     uint8_t key_track[27];               /* the track each down key played (its release goes there, whatever track is in hand by then) */
+    uint8_t key_chord[27][4], key_chn[27];   /* the notes that key started (a chord: more than one) */
     uint8_t midi_on[128];                /* a MIDI note sounding: 1 + the track it went to (0: none), and midi_lane what it pushed there */
     uint8_t midi_lane[128];
+    uint8_t midi_chord[128][4], midi_chn[128];
     struct { uint8_t t, at, note, on; } rec_held[8];
     struct { uint8_t t, at, note, vel, lane; } rec_wait[8];   /* live REC: notes and hits for the next step (rounded up), written once the
                                              * playhead is on it, so the sequence does not strike them again (lane 0xFF: a note) */
@@ -294,6 +302,18 @@ typedef struct KApp {
     KHitX hitx[K_HITX];                  /* the drum hits off their time or struck again, the first n_hitx */
     uint8_t n_locks, n_hitx;
     uint16_t lock_gen;                   /* counts every change of the locks (the audio copies them when it moves) */
+    KMotion motion[K_MOTIONS];           /* the song's motion events, the first n_motion */
+    uint8_t n_motion;
+    uint8_t motion_on;                   /* bit t: track t plays its motion (off keeps the events and plays the sound's own values) */
+    uint16_t motion_gen;                 /* counts every change of the motion (the audio copies it when it moves) */
+    int8_t motion_sel;                   /* MOTION: the row in hand (the events of the track and pattern in hand, then the add row) */
+    uint8_t motion_off;                  /* MOTION: the first row shown */
+    uint8_t motion_snap;                 /* a recording pass has the sound's own values kept, to put back when it ends */
+    KVal motion_keep_snd[K_TRACKS][K_MAX_PARAMS];
+    KVal motion_keep_ed[K_TRACKS][8];
+    KVal motion_keep_mix[K_TRACKS][2];
+    KVal motion_keep_lane[K_TRACKS][K_LANES][K_LANE_VALS];
+    KVal motion_keep_plug[K_TRACKS][K_LANES][K_LANE_VALS];
     /* a step held (STEP, DRUM: its key down; a cursor's device: OK held on it): the knobs work on that step alone (k_hold_*) */
     int8_t hold_step;                    /* -1 none */
     uint8_t hold_used;                   /* a knob turned or a step copied while it was held: its release does not switch it */
@@ -304,6 +324,7 @@ typedef struct KApp {
     uint8_t hold_grab;                   /* held by a cursor's OK (K_ACT_GRAB): up / down pick hold_row, the value keys turn it, left / right
                                           * move hold_to (let go there: a copy) */
     int8_t hold_row, hold_to;
+    KVal fm6[K_TRACKS][6][4];            /* FM6: each operator's ratio, level, attack, release. The EDIT cards show the operator OP selects */
     KVal lane_p[K_TRACKS][K_LANES][K_LANE_VALS];   /* a drum lane: its piece, tune, tone, decay, level, then attack, pitch depth, pitch
                                           * time, click (K_LANE_ENV), then its pan (K_LANE_PAN) */
     /* an outside drum's values for each lane (a synth whose descriptor says drum: k_plugin_lane_params, its first ten at most; the
@@ -405,6 +426,17 @@ typedef struct KApp {
     uint32_t plugs_no_ms;        /* a switch refused while playing: when (the row shows the stop for a moment) */
 #endif
     char song_name[K_NAME_LEN + 1];   /* the song's name (saved with it); "" until it is named */
+#if K_TRACKS < K_PARK_TRACKS
+    /* tracks this device does not play (K_TRACKS .. 7): kept as the file had them, written back on save, dropped one at a time */
+    uint8_t park[K_PARK_MAX];
+    uint16_t park_n;
+    uint8_t park_mute, park_solo;     /* their mute and solo bits (bit t) */
+    uint8_t park_scene[K_SCENES][K_PARK_TRACKS];   /* their scene cells; K_SCENE_FREE when the scene did not name them */
+    uint8_t park_undo_scene[K_SCENES][K_PARK_TRACKS];
+    uint8_t park_locks[K_LOCKS][4], park_nlocks;
+    uint8_t park_hitx[K_HITX][3], park_nhitx;
+    uint8_t park_lost;                /* a chunk of theirs did not fit: it was not kept */
+#endif
     uint8_t song_from;      /* 1 + the song slot it was loaded from or saved to; 0 none */
     uint8_t save_wait;      /* K2: a SAVE made while playing waits for the stop: 0 none, 1 + K_STORE_SONG / K_STORE_PRESET (kreisel_save.c) */
     uint8_t save_wait_slot, save_wait_track;
@@ -453,7 +485,7 @@ typedef struct KApp {
     uint8_t tools_open;     /* the tools' list over a SEQ page (K_ACT_TOOLS): its row in hand, the one tried on the track (live, -1 none) */
     int8_t tools_sel, tools_try;
     uint8_t tools_stage, tools_which;   /* K_LAY_SHEET_CURSOR: 0 the list, 1 the tool's values (tools_which the one in hand) */
-    int16_t tool_x[34], tool_y[34];   /* each tool's values (K_TOOL_COUNT), kept while the device is on */
+    int16_t tool_x[35], tool_y[35];   /* each tool's values (K_TOOL_COUNT), kept while the device is on */
     uint8_t boom, boom_tool; int8_t boom_track, boom_x, boom_y; uint32_t boom_ms;   /* Dynamite (the clear tools): lit, it
                                      * goes off after K_BOOM_MS (the rings drawn); pressed again before, nothing is cleared */
 
@@ -511,6 +543,7 @@ typedef enum {
     K_TOOL_CHANCE,     /* SEQ: x % (25, 50, 75, 100) the chance of the step in hand (y 0) or of every step of the pattern (y 1) */
     K_TOOL_SC_TAKE,    /* SONG: the scenes launched since PLAY, with their bars, become the chain */
     K_TOOL_SC_STORE,   /* SONG: the combination sounding now over the entry in hand's scene */
+    K_TOOL_MX_DROP,    /* MIXER: drop kept track x (one this device does not play); only while such a track is kept */
     K_TOOL_COUNT
 } KTool;
 int k_seq_tool(KApp *app, KTool tool, int x, int y);
@@ -561,6 +594,10 @@ int k_pattern_ask(KApp *app, int track, int p);
 int k_song_block(KApp *app, int op, int kind, int idx);
 /* scenes and the chain (kreisel_scene.c) */
 int k_scene_used(const KApp *app, int s);
+/* tracks past this device's, kept from the song (kreisel_song.c): how many, whether track t is one, and dropping one (1 dropped) */
+int k_park_count(const KApp *app);
+int k_park_has(const KApp *app, int t);
+int k_park_kill(KApp *app, int t);
 int k_scene_launch(KApp *app, int s, uint32_t time_ms);   /* K_ACT_SCENE: 1 something changed */
 int k_scene_store(KApp *app, int s);         /* the combination sounding now (the patterns, the rests) into scene s; 1 done */
 void k_scene_apply(KApp *app, int s);        /* scene s now: its patterns, its rests, scene_now (a stopped launch; the audio's at a bar) */
@@ -710,6 +747,24 @@ int k_step_copy(KApp *app, int t, int from, int to);                 /* step fro
                                                                       * in hand's hit): notes, locks, timing, strength, condition */
 void k_step_forget(KApp *app, int t, int at, int lane);             /* a step switched off: its locks and timing let go */
 void k_locks_prune(KApp *app);                                       /* locks and extras of steps that no longer sound let go */
+/* motion (kreisel_motion.c): a value set at a step and held, separate from a lock */
+int k_motion_find(const KApp *app, int t, int at, int lane, int k);
+int k_motion_set(KApp *app, int t, int at, int lane, int k, int v);   /* 0 refused (full, or out of range) */
+int k_motion_del(KApp *app, int i);                                    /* the pool slot; 0 none */
+int k_motion_rows(const KApp *app, int t, int pat, uint8_t *idx, int max);   /* pool slots of that track and pattern, by step then value */
+int k_motion_targets(const KApp *app, int t);                          /* values a motion event can name, 0 .. n-1 */
+int k_motion_target(const KApp *app, int t, int n, int *lane, int *k);  /* the n-th: lane and lock value; 0 none */
+const char *k_motion_name(const KApp *app, int t, int k);              /* a short name of lock value k */
+int k_motion_base(const KApp *app, int t, int lane, int k);
+int k_motion_key(const KApp *app, KPage page, int i, int *lane, int *k); /* the page item as a motion value; 0 it is not one */
+void k_motion_record(KApp *app, KPage page, int i);                    /* REC and playing: the value just turned, at the step playing */
+void k_motion_snap(KApp *app);                                         /* keep the sound's own values before a recorded turn */
+void k_motion_restore(KApp *app);                                      /* the recording pass ended: those values back */
+int k_motion_free(const KApp *app);
+#define K_AUTO_LOCK 1
+typedef struct { uint8_t lock, idx, at, lane, k; int16_t v; } KAutoRow;   /* one row of MOTION: a motion event, or a lock of the same pattern */
+int k_auto_rows(const KApp *app, int t, int pat, KAutoRow *out, int max);
+void k_motion_clear(KApp *app, int t, int pat);   /* the track's motion events of that pattern */
 int k_step_sounds(const KApp *app, int t, int at, int lane);         /* a note starts there (a drum track: the lane hits there) */
 /* holding a step (the knobs on that step alone): every device's way. hold: step s of the pattern in hand (-1: let go; a let go with
  * no turn switches it, as a press did before). While held: k_hold_turn the card k turned (a drum track's K1 the strength), k_hold_reset
@@ -763,6 +818,7 @@ enum { K_QNT_OFF, K_QNT_SNAP, K_QNT_WHITE, K_QNT_SEQ, K_QNT_SEQT };
 int k_scale_snap(int n, int root, unsigned mask);
 int k_scale_map(int qnt, int root, int scl, int trn, int n, int oct);
 int k_play_note(const KApp *app, int t, int n, int oct);
+int k_chord_notes(const KApp *app, int t, int root, uint8_t *out, int max);   /* the notes a key plays: 1, or a chord. root already mapped */
 int k_key_scale(const KApp *app, int id);
 /* A knob's speed (kreisel_play.c): n detents of knob k at ms as the steps they move, by the time since its last detent the same
  * way (K_KNOB_SPEED's table: slow 1 a detent, fast up to 8); a few values (enums, notes, small ranges) stay one a detent in

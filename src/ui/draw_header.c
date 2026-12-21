@@ -112,7 +112,7 @@ void draw_balloon(const KApp *a)
     case K_BALLOON_SAVE_WAIT: snprintf(b, sizeof b, "Save"); break;   /* (K2: the stop square and an arrow before it, below) */
     case K_BALLOON_SAVE_OFF: snprintf(b, sizeof b, "Cancelled"); break;
     case K_BALLOON_FULL: case K_BALLOON_LOCKS_FULL: snprintf(b, sizeof b, "0"); break;   /* (K8: the drawn note before it, a red rim, a shake) */
-    case K_BALLOON_TRACKS: snprintf(b, sizeof b, "Song of more tracks"); break;
+    case K_BALLOON_TRACKS: snprintf(b, sizeof b, "Tracks kept"); break;
     case K_BALLOON_PATTERN:   /* (one waiting for the bar: the ring and A -> B, above) */
         snprintf(b, sizeof b, "Pattern %c", 'A' + (a->pattern[a->track] & 3));
         break;

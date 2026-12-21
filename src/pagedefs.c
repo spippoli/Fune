@@ -44,6 +44,24 @@ static const KParamDesc ARP[5] = {   /* (HOLD, 2026-11-21: the keys let go keep 
 static const KParamDesc SCL[4] = {
     {"ROOT", KF_NOTE, 0, 11, 0, 0, 0}, {"SCL", KF_ENUM, 0, 15, 0, N_SCALE, 0}, {"QNT", KF_ENUM, 0, 4, 0, N_QUANT, 0}, {"TRN", KF_SEMI, -24, 24, 0, 0, 0},
 };
+static const char *const N_LSYNC[] = {"Off", "1/4", "1/8", "1/16", "1/32", "8T", "16T", "1/2", "1/1", "2bar", "4bar", 0};
+static const KParamDesc LFO2[8] = {
+    {"RATE", KF_LFOHZ, 0, 127, 60, 0, 0}, {"WAVE", KF_ENUM, 0, 4, 0, N_LWAVE, 0}, {"SYNC", KF_ENUM, 0, 10, 0, N_LSYNC, 0}, {"FADE", KF_TIME, 0, 127, 0, 0, 0},
+    {"PIT", KF_BIPCT, -64, 63, 0, 0, 0}, {"FLT", KF_BIPCT, -64, 63, 0, 0, 0}, {"SHP", KF_BIPCT, -64, 63, 0, 0, 0}, {"AMP", KF_BIPCT, -64, 63, 0, 0, 0},
+};
+static const char *const N_MSRC[] = {"Off", "LFO", "LFO2", "ENV", "VEL", "KEY", "RAND", 0};
+static const char *const N_MDST[] = {"Off", "PIT", "CUT", "SHP", "AMP", 0};
+static const KParamDesc MOD[12] = {
+    {"SRC", KF_ENUM, 0, 6, 0, N_MSRC, 0}, {"DST", KF_ENUM, 0, 4, 0, N_MDST, 0}, {"AMT", KF_BIPCT, -64, 63, 0, 0, 0},
+    {"SRC", KF_ENUM, 0, 6, 0, N_MSRC, 0}, {"DST", KF_ENUM, 0, 4, 0, N_MDST, 0}, {"AMT", KF_BIPCT, -64, 63, 0, 0, 0},
+    {"SRC", KF_ENUM, 0, 6, 0, N_MSRC, 0}, {"DST", KF_ENUM, 0, 4, 0, N_MDST, 0}, {"AMT", KF_BIPCT, -64, 63, 0, 0, 0},
+    {"SRC", KF_ENUM, 0, 6, 0, N_MSRC, 0}, {"DST", KF_ENUM, 0, 4, 0, N_MDST, 0}, {"AMT", KF_BIPCT, -64, 63, 0, 0, 0},
+};
+static const char *const N_VMODE[] = {"Poly", "Mono", "Leg", "Uni", 0};
+static const KParamDesc VOICE[2] = { {"MODE", KF_ENUM, 0, 3, 0, N_VMODE, 0}, {"GLIDE", KF_TIME, 0, 127, 0, 0, 0} };
+static const char *const N_CHRD[] = {"Off", "Dia3", "Dia7", "Maj", "Min", "Dom7", "Maj7", "Min7", "Sus4", "Pow", 0};
+static const char *const N_VOIC[] = {"Close", "Open", "Inv1", "Inv2", "+Oct", 0};
+static const KParamDesc CHORD[2] = { {"CHRD", KF_ENUM, 0, 9, 0, N_CHRD, 0}, {"VOIC", KF_ENUM, 0, 4, 0, N_VOIC, 0} };
 static const char *const N_PROB[] = {"100%", "75%", "50%", "25%", "1:2", "2:2", "1:4", "2:4", "3:4", "4:4", "1st", "!1st", "Fill", "!Fil", 0};   /* a step's condition (KApp.chance,
                                              * K_COND_*: the chances, then the passes of the pattern; 2026-11-21) */
 static const KParamDesc SEQC[4] = {   /* STEP's and DRUM's cards: the clock's three, then the step in hand's chance (a step's
@@ -60,6 +78,10 @@ const KParamDesc *k_page_desc(KPage page)
     case K_PAGE_LFO: return LFO;
     case K_PAGE_ARP: return ARP;
     case K_PAGE_SCL: return SCL;
+    case K_PAGE_LFO2: return LFO2;
+    case K_PAGE_MOD: return MOD;
+    case K_PAGE_VOICE: return VOICE;
+    case K_PAGE_CHORD: return CHORD;
     case K_PAGE_CLOCK: return SEQC;
     default: return 0;
     }

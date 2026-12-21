@@ -175,13 +175,15 @@ int main(void) {
         assert(d.lane_on[1][2] == 1u << 5 && d.cur_lane[1] == 2);
         k_dispatch(&d, (KAction){K_ACT_KEY, 2, 1, 2}); assert(d.lane_on[1][2] == 0);
     }
-    {   /* SEQ pressed again on a SEQ page: ROLL, STEP, the tracker view, ROLL (STEP must stay reachable: the FM-1 has no page
+    {   /* SEQ pressed again on a SEQ page: ROLL, STEP, MOTION, the tracker view, ROLL (STEP must stay reachable: the FM-1 has no page
          * menu); the step's chance on its fourth card */
         KApp v; k_init(&v); k_open_page(&v, K_PAGE_ROLL);
         k_dispatch(&v, (KAction){K_ACT_PAGE_GROUP_DOWN, K_GROUP_PATTERN, 0, 100}); k_dispatch(&v, (KAction){K_ACT_PAGE_GROUP_UP, K_GROUP_PATTERN, 0, 150});
         assert(!v.rows_view && v.page == K_PAGE_STEP);
         k_dispatch(&v, (KAction){K_ACT_PAGE_GROUP_DOWN, K_GROUP_PATTERN, 0, 160}); k_dispatch(&v, (KAction){K_ACT_PAGE_GROUP_UP, K_GROUP_PATTERN, 0, 170});
-        assert(v.rows_view && v.page == K_PAGE_STEP);
+        assert(!v.rows_view && v.page == K_PAGE_MOTION);
+        k_dispatch(&v, (KAction){K_ACT_PAGE_GROUP_DOWN, K_GROUP_PATTERN, 0, 180}); k_dispatch(&v, (KAction){K_ACT_PAGE_GROUP_UP, K_GROUP_PATTERN, 0, 190});
+        assert(v.rows_view && v.page == K_PAGE_MOTION);
         k_dispatch(&v, (KAction){K_ACT_PAGE_GROUP_DOWN, K_GROUP_PATTERN, 0, 200}); k_dispatch(&v, (KAction){K_ACT_PAGE_GROUP_UP, K_GROUP_PATTERN, 0, 250});
         assert(!v.rows_view && v.page == K_PAGE_ROLL);
         k_open_page(&v, K_PAGE_STEP); v.cur[v.track] = 6;

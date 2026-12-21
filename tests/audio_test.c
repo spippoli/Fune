@@ -1212,6 +1212,24 @@ int main(void)
             assert(again == got[2]);
         }
     }
+    {   /* motion: cutoff closed from step 8 is quieter than the open sound, and the sound's own cutoff stays open */
+        static KApp g; static KAudio au; static float buf[2 * 512];
+        double open_e = 0, shut_e = 0; int i, n;
+        k_init(&g); g.sound[0] = 0; g.bpm = 120; g.master = 100;
+        g.params[0][K_PAGE_SOUND][4 + 12] = 127;
+        g.params[0][K_PAGE_SOUND][4 + 5] = 127;
+        g.params[0][K_PAGE_SOUND][4 + 7] = 0;
+        g.params[0][K_PAGE_SOUND][4 + 10] = 0;
+        memset(g.roll[0], 0, sizeof g.roll[0]);
+        assert(k_roll_add(&g, 0, 0, 0, 48, 16, 110) >= 0);
+        k_audio_init(&au, 44100); g.playing = 1; k_audio_sync(&au, &g);
+        for (n = 0; n < 120; n++) { k_audio_render(&au, buf, 512); if (n >= 24 && n < 58) for (i = 0; i < 512; i++) open_e += buf[2 * i] * buf[2 * i]; }
+        assert(k_motion_set(&g, 0, 8, 0, 12, 8));
+        k_audio_init(&au, 44100); k_audio_sync(&au, &g);
+        for (n = 0; n < 120; n++) { k_audio_render(&au, buf, 512); if (n >= 100 && n < 118) for (i = 0; i < 512; i++) shut_e += buf[2 * i] * buf[2 * i]; }
+        printf("motion cutoff: open %.1f closed %.1f\n", open_e, shut_e);
+        assert(shut_e < open_e * 0.7 && g.params[0][K_PAGE_SOUND][4 + 12] == 127);
+    }
     puts("kreisel audio tests: OK");
     return 0;
 }

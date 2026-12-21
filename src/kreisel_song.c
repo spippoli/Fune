@@ -31,8 +31,8 @@ static const struct { uint8_t id; KPage page; } PAGES[] = {
 #define NPAGES ((int)(sizeof PAGES / sizeof PAGES[0]))
 
 /* ---------------------------------------------------------------- parameters --- */
-static int pdesc_page(KPage p) { return p == K_PAGE_LFO || p == K_PAGE_ARP || p == K_PAGE_SCL; }
-static int pdesc_n(KPage p) { return p == K_PAGE_LFO ? 16 : p == K_PAGE_ARP ? 5 : 4; }   /* the descriptors such a page has */
+static int pdesc_page(KPage p) { return p == K_PAGE_LFO || p == K_PAGE_ARP || p == K_PAGE_SCL || p == K_PAGE_LFO2 || p == K_PAGE_MOD || p == K_PAGE_VOICE || p == K_PAGE_CHORD; }
+static int pdesc_n(KPage p) { return p == K_PAGE_LFO ? 16 : p == K_PAGE_ARP ? 5 : p == K_PAGE_LFO2 ? 8 : p == K_PAGE_MOD ? 12 : p == K_PAGE_VOICE || p == K_PAGE_CHORD ? 2 : 4; }
 static int pdef(KPage p, int j)
 {
     if (pdesc_page(p) && j < pdesc_n(p)) return k_page_desc(p)[j].def;
@@ -136,7 +136,14 @@ static void wtrak(W *w, const KApp *a, int t, int as)
     wtag(w, TAG('T', 'R', 'A', 'K')); w16(w, 1 + 4 + 1 + 1 + 1 + 1 + (unsigned)e->nparams * 3u + lb);
     w8(w, (unsigned)as); w32(w, e->uid); w8(w, (unsigned)k_plugin_at(a->sound[t])->version);
     w8(w, (unsigned)clampi(a->tcolor[t], 0, 255)); w8(w, (unsigned)clampi(a->pattern[t], 0, 255)); w8(w, e->nparams);
-    for (i = 0; i < e->nparams; i++) { w16(w, k_param_id(e->edit[i].label)); wbias(w, a->params[t][K_PAGE_SOUND][4 + i]); }
+    for (i = 0; i < e->nparams; i++) {
+        int v = a->params[t][K_PAGE_SOUND][4 + i];
+        if (e->uid == K_UID('K', 'F', 'M', '6') && i >= 4) {
+            const int op = clampi(a->params[t][K_PAGE_SOUND][4 + 3], 1, 6) - 1;
+            v = a->fm6[t][op][i - 4];
+        }
+        w16(w, k_param_id(e->edit[i].label)); wbias(w, v);
+    }
     wlanes(w, a, t, lm);
 }
 /* PRMS for track t (as `as`): what differs from the default, on the pages `mask` has (bit = PAGES[] index) */
@@ -185,7 +192,7 @@ static unsigned sound_mask(void)
     unsigned m = 0;
     int i;
     for (i = 0; i < NPAGES; i++)
-        if (PAGES[i].page == K_PAGE_FX || PAGES[i].page == K_PAGE_ENV1 || PAGES[i].page == K_PAGE_ENV2 || PAGES[i].page == K_PAGE_ENV_DEST || PAGES[i].page == K_PAGE_LFO) m |= 1u << i;
+        if (PAGES[i].page == K_PAGE_FX || PAGES[i].page == K_PAGE_ENV1 || PAGES[i].page == K_PAGE_ENV2 || PAGES[i].page == K_PAGE_ENV_DEST || PAGES[i].page == K_PAGE_LFO || PAGES[i].page == K_PAGE_LFO2 || PAGES[i].page == K_PAGE_MOD || PAGES[i].page == K_PAGE_VOICE) m |= 1u << i;
     return m;
 }
 
@@ -213,12 +220,14 @@ static size_t song_track_max(void)
 size_t k_song_max_size(void)
 {
     return HDR + (CH_HDR + 6) + (CH_HDR + K_SCENES * (2 + (K_TRACKS + 1) / 2)) + (CH_HDR + 1 + K_CHAIN * 2 + 1) + (CH_HDR + K_NAME_LEN) +
-           K_TRACKS * song_track_max() + (CH_HDR + K_LOCKS * 4) + (CH_HDR + K_HITX * 3) + CRCLEN;   /* (GLOB, SCN2, CHAN, NAME, the tracks, LOCK, HITX) */
+           K_TRACKS * song_track_max() + K_TRACKS * (CH_HDR + 1 + 24) + (CH_HDR + K_LOCKS * 4) + (CH_HDR + K_HITX * 3) + (CH_HDR + 1 + K_MOTIONS * 4) + CRCLEN;   /* (GLOB, SCN2, CHAN, NAME, the tracks, FM6P, LOCK, HITX, MOTN) */
 }
 /* the track's lanes are its data (DRM2), not its notes: a drum engine, or a missing plugin that was saved with a drum's lanes */
 static int song_drum(const KApp *a, int t) { return k_track_missing(a, t) ? trak_lanes(a, t) > 0 : k_is_drum(a, t); }
 /* a lock or a hit's extra is written while its step still sounds (a missing plugin's: as read) */
 static int keep_step(const KApp *a, int t, int at, int lane) { return t < K_TRACKS && (k_track_missing(a, t) || k_step_sounds(a, t, at, lane)); }
+static int scene_kept(const KApp *a, int s);
+static unsigned scene_cell(const KApp *a, int s, int t);
 
 /* a track's sequence data, written for the song and for the link (k_track_seq_save): the notes or the lanes (kit_ok: DRUM's kit with them),
  * the steps' conditions, the locks and the drum hits' timing (only_t: that track's; -1 the song's) */
@@ -271,6 +280,9 @@ static void wseq_pools(W *w, const KApp *a, int only_t)
         int nl = 0, nh = 0;
         for (i = 0; i < a->n_locks; i++) nl += (only_t < 0 || a->locks[i].track == only_t) && keep_step(a, a->locks[i].track, a->locks[i].at, a->locks[i].lane);
         for (i = 0; i < a->n_hitx; i++) nh += (only_t < 0 || a->hitx[i].track == only_t) && keep_step(a, a->hitx[i].track, a->hitx[i].at, a->hitx[i].lane);
+#if K_TRACKS < K_PARK_TRACKS
+        if (only_t < 0) { nl += a->park_nlocks; nh += a->park_nhitx; }   /* the kept tracks' locks and hit timings, as read */
+#endif
         if (nl) {
             wtag(w, TAG('L', 'O', 'C', 'K')); w16(w, (unsigned)(nl * 4));
             for (i = 0; i < a->n_locks; i++) {
@@ -279,6 +291,9 @@ static void wseq_pools(W *w, const KApp *a, int only_t)
                 w8(w, k->at); w8(w, (unsigned)(k->track << 4 | (k->lane & 7u)));
                 w8(w, k->k == K_LOCK_LEVEL ? LOCK_FILE_LEVEL : k->k == K_LOCK_PAN ? LOCK_FILE_PAN : k->k); wbias(w, k->v);
             }
+#if K_TRACKS < K_PARK_TRACKS
+            if (only_t < 0) for (i = 0; i < a->park_nlocks; i++) { w8(w, a->park_locks[i][0]); w8(w, a->park_locks[i][1]); w8(w, a->park_locks[i][2]); w8(w, a->park_locks[i][3]); }
+#endif
         }
         if (nh) {
             wtag(w, TAG('H', 'I', 'T', 'X')); w16(w, (unsigned)(nh * 3));
@@ -287,6 +302,9 @@ static void wseq_pools(W *w, const KApp *a, int only_t)
                 if ((only_t >= 0 && h->track != only_t) || !keep_step(a, h->track, h->at, h->lane)) continue;
                 w8(w, h->at); w8(w, (unsigned)(h->track << 4 | (h->lane & 7u))); w8(w, h->fx & 0x3Fu);
             }
+#if K_TRACKS < K_PARK_TRACKS
+            if (only_t < 0) for (i = 0; i < a->park_nhitx; i++) { w8(w, a->park_hitx[i][0]); w8(w, a->park_hitx[i][1]); w8(w, a->park_hitx[i][2]); }
+#endif
         }
     }
 }
@@ -303,18 +321,34 @@ size_t k_song_save(const KApp *a, uint8_t *buf, size_t cap)
     /* GLOB */
     wtag(&w, TAG('G', 'L', 'O', 'B')); w16(&w, 6);
     w8(&w, (unsigned)clampi(a->bpm, 0, 255)); w8(&w, (unsigned)clampi(a->swing, 0, 255)); w8(&w, (unsigned)clampi(a->clock_src, 0, 255));
-    w8(&w, a->mute & ((1u << K_TRACKS) - 1u)); w8(&w, a->solo & ((1u << K_TRACKS) - 1u));
-    w8(&w, K_TRACKS);   /* the tracks of the device that saved it (a file without this byte: four) */
+    {
+        unsigned mute = a->mute & ((1u << K_TRACKS) - 1u), solo = a->solo & ((1u << K_TRACKS) - 1u), ntrk = K_TRACKS;
+#if K_TRACKS < K_PARK_TRACKS
+        mute |= a->park_mute; solo |= a->park_solo;
+        if (k_park_count(a)) {   /* the kept tracks are still the song's: a larger device reads them again */
+            int pt;
+            for (pt = K_PARK_TRACKS - 1; pt >= K_TRACKS; pt--) if (k_park_has(a, pt)) { ntrk = (unsigned)pt + 1u; break; }
+        }
+#endif
+        w8(&w, mute); w8(&w, solo);
+        w8(&w, ntrk);   /* the tracks the song holds (a file without this byte: four) */
+    }
     {   /* SCN2 (2026-11-21): the scenes used, each its number, its tracks, a cell a nibble (0..3 a pattern, 4 a rest), two tracks a byte */
-        int s, used = 0;
-        for (s = 0; s < K_SCENES; s++) used += k_scene_used(a, s);
+        int s, used = 0, ntrk = K_TRACKS;
+#if K_TRACKS < K_PARK_TRACKS
+        if (k_park_count(a)) {
+            int pt;
+            for (pt = K_PARK_TRACKS - 1; pt >= K_TRACKS; pt--) if (k_park_has(a, pt)) { ntrk = pt + 1; break; }
+        }
+#endif
+        for (s = 0; s < K_SCENES; s++) used += scene_kept(a, s);
         if (used) {
-            wtag(&w, TAG('S', 'C', 'N', '2')); w16(&w, (unsigned)(used * (2 + (K_TRACKS + 1) / 2)));
+            wtag(&w, TAG('S', 'C', 'N', '2')); w16(&w, (unsigned)(used * (2 + (ntrk + 1) / 2)));
             for (s = 0; s < K_SCENES; s++) {
-                if (!k_scene_used(a, s)) continue;
-                w8(&w, (unsigned)s); w8(&w, K_TRACKS);
-                for (t = 0; t < K_TRACKS; t += 2) {
-                    const unsigned c0 = a->scene[s][t] > 4 ? 4u : a->scene[s][t], c1 = t + 1 < K_TRACKS && a->scene[s][t + 1] <= 4 ? a->scene[s][t + 1] : 4u;
+                if (!scene_kept(a, s)) continue;
+                w8(&w, (unsigned)s); w8(&w, (unsigned)ntrk);
+                for (t = 0; t < ntrk; t += 2) {
+                    const unsigned c0 = scene_cell(a, s, t), c1 = t + 1 < ntrk ? scene_cell(a, s, t + 1) : 4u;
                     w8(&w, c0 | c1 << 4);
                 }
             }
@@ -332,6 +366,12 @@ size_t k_song_save(const KApp *a, uint8_t *buf, size_t cap)
     wname(&w, a->song_name);
     for (t = 0; t < K_TRACKS; t++) {
         wtrak(&w, a, t, t);
+        if (k_engine_uid(a->sound[t]) == K_UID('K', 'F', 'M', '6')) {
+            int o, j;
+            wtag(&w, TAG('F', 'M', '6', 'P')); w16(&w, 1 + 24);
+            w8(&w, (unsigned)t);
+            for (o = 0; o < 6; o++) for (j = 0; j < 4; j++) wbias(&w, a->fm6[t][o][j]);
+        }
         wseq_notes(&w, a, t, 1);
         wprms(&w, a, t, t, ALL_PAGES);   /* PRMS: only what differs from the default */
         wseq_cond(&w, a, t);
@@ -339,9 +379,154 @@ size_t k_song_save(const KApp *a, uint8_t *buf, size_t cap)
         wsmpl(&w, t, t);
 #endif
     }
+#if K_TRACKS < K_PARK_TRACKS
+    {   /* the tracks this device does not play, as they were read */
+        size_t q = 0;
+        while (q + CH_HDR <= a->park_n) {
+            const size_t len = (size_t)a->park[q + 4] | (size_t)a->park[q + 5] << 8, n = CH_HDR + len;
+            size_t b;
+            if (q + n > a->park_n) break;
+            for (b = 0; b < n; b++) w8(&w, a->park[q + b]);
+            q += n;
+        }
+    }
+#endif
     wseq_pools(&w, a, -1);
+    {   /* MOTN: motion events, 4 bytes each (at, track << 4 | lane, value code, value + 128), and which tracks play them.
+         * Written when there is an event or a track has play turned off. */
+        int nm = a->n_motion, off = a->motion_on != (uint8_t)((1u << K_TRACKS) - 1u);
+        if (nm > K_MOTIONS) nm = K_MOTIONS;
+        if (nm || off) {
+            wtag(&w, TAG('M', 'O', 'T', 'N')); w16(&w, (unsigned)(1 + nm * 4));
+            w8(&w, a->motion_on & ((1u << K_TRACKS) - 1u));
+            for (i = 0; i < nm; i++) {
+                const KMotion *m = &a->motion[i];
+                w8(&w, m->at); w8(&w, (unsigned)((m->track & 7u) << 4 | (m->lane & 7u)));
+                w8(&w, m->k == K_LOCK_LEVEL ? LOCK_FILE_LEVEL : m->k == K_LOCK_PAN ? LOCK_FILE_PAN : m->k);
+                wbias(&w, m->v);
+            }
+        }
+    }
+    {   /* PLAY: LFO 2, the matrix, the voice and the chord keys, packed so a full song still fits the FM-1 slot. Written only when a track is off its defaults */
+        int any = 0, t2, k;
+        for (t2 = 0; t2 < K_TRACKS && !any; t2++) {
+            for (k = 0; k < 8; k++) any |= a->params[t2][K_PAGE_LFO2][k] != k_page_desc(K_PAGE_LFO2)[k].def;
+            for (k = 0; k < 12; k++) any |= a->params[t2][K_PAGE_MOD][k] != k_page_desc(K_PAGE_MOD)[k].def;
+            any |= a->params[t2][K_PAGE_VOICE][0] || a->params[t2][K_PAGE_VOICE][1] || a->params[t2][K_PAGE_CHORD][0] || a->params[t2][K_PAGE_CHORD][1];
+        }
+        if (any) {
+            wtag(&w, TAG('P', 'L', 'A', 'Y')); w16(&w, (unsigned)(1 + K_TRACKS * 24));
+            w8(&w, K_TRACKS);
+            for (t2 = 0; t2 < K_TRACKS; t2++) {
+                for (k = 0; k < 8; k++) wbias(&w, k_param_clamp(&k_page_desc(K_PAGE_LFO2)[k], a->params[t2][K_PAGE_LFO2][k]));
+                for (k = 0; k < 12; k++) wbias(&w, k_param_clamp(&k_page_desc(K_PAGE_MOD)[k], a->params[t2][K_PAGE_MOD][k]));
+                w8(&w, (unsigned)clampi(a->params[t2][K_PAGE_VOICE][0], 0, 3)); w8(&w, (unsigned)clampi(a->params[t2][K_PAGE_VOICE][1], 0, 127));
+                w8(&w, (unsigned)clampi(a->params[t2][K_PAGE_CHORD][0], 0, 9)); w8(&w, (unsigned)clampi(a->params[t2][K_PAGE_CHORD][1], 0, 4));
+            }
+        }
+    }
     return finish(&w, buf, cap, len_at);
 }
+
+/* ---- tracks this device does not play, kept ---- */
+static int scene_kept(const KApp *a, int s)
+{
+    int t;
+    if (k_scene_used(a, s)) return 1;
+#if K_TRACKS < K_PARK_TRACKS
+    if ((unsigned)s < K_SCENES) for (t = K_TRACKS; t < K_PARK_TRACKS; t++) if (a->park_scene[s][t] != K_SCENE_FREE) return 1;
+#else
+    (void)t;
+#endif
+    return 0;
+}
+static unsigned scene_cell(const KApp *a, int s, int t)
+{
+    int c;
+    if (t < K_TRACKS) c = a->scene[s][t];
+#if K_TRACKS < K_PARK_TRACKS
+    else if (t < K_PARK_TRACKS) c = a->park_scene[s][t];
+#endif
+    else c = K_SCENE_REST;
+    return c > 4 ? 4u : (unsigned)c;   /* unused: the track rests */
+}
+#if K_TRACKS < K_PARK_TRACKS
+static int park_track_chunk(uint32_t tag)
+{
+    return tag == TAG('T', 'R', 'A', 'K') || tag == TAG('S', 'T', 'E', 'P') || tag == TAG('R', 'O', 'L', 'L') || tag == TAG('D', 'R', 'U', 'M')
+        || tag == TAG('P', 'R', 'M', 'S') || tag == TAG('R', 'O', 'L', '2') || tag == TAG('D', 'R', 'M', '2') || tag == TAG('P', 'R', 'O', 'B')
+        || tag == TAG('C', 'O', 'N', 'D') || tag == TAG('S', 'M', 'P', 'L') || tag == TAG('F', 'M', '6', 'P');
+}
+static void park_put(KApp *a, const uint8_t *chunk, size_t n)
+{
+    if (a->park_n + n > K_PARK_MAX) { a->park_lost = 1; return; }
+    memcpy(a->park + a->park_n, chunk, n);
+    a->park_n = (uint16_t)(a->park_n + n);
+}
+int k_park_has(const KApp *a, int t)
+{
+    size_t q;
+    int s;
+    if (!a || t < K_TRACKS || t >= K_PARK_TRACKS) return 0;
+    if ((a->park_mute | a->park_solo) >> t & 1) return 1;
+    for (s = 0; s < K_SCENES; s++) if (a->park_scene[s][t] != K_SCENE_FREE) return 1;
+    for (q = 0; q + CH_HDR <= a->park_n;) {
+        const size_t len = (size_t)a->park[q + 4] | (size_t)a->park[q + 5] << 8;
+        if (q + CH_HDR + len > a->park_n) break;
+        if (len >= 1 && a->park[q + CH_HDR] == t) return 1;
+        q += CH_HDR + len;
+    }
+    for (q = 0; q < a->park_nlocks; q++) if ((a->park_locks[q][1] >> 4) == t) return 1;
+    for (q = 0; q < a->park_nhitx; q++) if ((a->park_hitx[q][1] >> 4) == t) return 1;
+    return 0;
+}
+int k_park_count(const KApp *a)
+{
+    int t, n = 0;
+    if (!a) return 0;
+    for (t = K_TRACKS; t < K_PARK_TRACKS; t++) n += k_park_has(a, t);
+    return n;
+}
+int k_park_kill(KApp *a, int t)
+{
+    size_t q, w;
+    int i, s;
+    if (!a || !k_park_has(a, t)) return 0;
+    a->park_mute = (uint8_t)(a->park_mute & ~(1u << t));
+    a->park_solo = (uint8_t)(a->park_solo & ~(1u << t));
+    for (s = 0; s < K_SCENES; s++) a->park_scene[s][t] = K_SCENE_FREE;
+    for (q = 0, w = 0; q + CH_HDR <= a->park_n;) {
+        const size_t len = (size_t)a->park[q + 4] | (size_t)a->park[q + 5] << 8, n = CH_HDR + len;
+        if (q + n > a->park_n) break;
+        if (!(len >= 1 && a->park[q + CH_HDR] == t)) {
+            if (w != q) memmove(a->park + w, a->park + q, n);
+            w += n;
+        }
+        q += n;
+    }
+    a->park_n = (uint16_t)w;
+    for (i = 0; i < a->park_nlocks;) {
+        if ((a->park_locks[i][1] >> 4) == t) {
+            a->park_locks[i][0] = a->park_locks[--a->park_nlocks][0];
+            a->park_locks[i][1] = a->park_locks[a->park_nlocks][1];
+            a->park_locks[i][2] = a->park_locks[a->park_nlocks][2];
+            a->park_locks[i][3] = a->park_locks[a->park_nlocks][3];
+        } else i++;
+    }
+    for (i = 0; i < a->park_nhitx;) {
+        if ((a->park_hitx[i][1] >> 4) == t) {
+            a->park_hitx[i][0] = a->park_hitx[--a->park_nhitx][0];
+            a->park_hitx[i][1] = a->park_hitx[a->park_nhitx][1];
+            a->park_hitx[i][2] = a->park_hitx[a->park_nhitx][2];
+        } else i++;
+    }
+    return 1;
+}
+#else
+int k_park_has(const KApp *a, int t) { (void)a; (void)t; return 0; }
+int k_park_count(const KApp *a) { (void)a; return 0; }
+int k_park_kill(KApp *a, int t) { (void)a; (void)t; return 0; }
+#endif
 
 /* ---------------------------------------------------------------- loader --- */
 static unsigned r16(const uint8_t *p) { return (unsigned)p[0] | (unsigned)p[1] << 8; }
@@ -457,6 +642,16 @@ static void load_trak_to(KApp *a, int t, const uint8_t *p, size_t len, int whole
             }
     }
     if (n && p[5] < 2 && e < K_ENGINE_COUNT) trak_v1(a, t, e, got);   /* (a built-in engine's values from before its version 2) */
+    if (k_engine_uid(a->sound[t]) == K_UID('K', 'F', 'M', '6')) {   /* before the lane returns: a synth TRAK has no lanes and leaves here */
+        const int op = clampi(a->params[t][K_PAGE_SOUND][4 + 3], 1, 6) - 1;
+        int o, j;
+        for (o = 0; o < 6; o++) {
+            a->fm6[t][o][0] = (KVal)(o ? 2 : 1);
+            a->fm6[t][o][1] = (KVal)(o == 0 || o == 2 ? 90 : 70);
+            a->fm6[t][o][2] = 80; a->fm6[t][o][3] = 40;
+        }
+        for (j = 0; j < 4; j++) a->fm6[t][op][j] = a->params[t][K_PAGE_SOUND][4 + 4 + j];
+    }
     {   /* an outside drum's lanes (2026-11-12): m, then each lane's m values of the first m parameters above (q: there) */
         const size_t at = 9 + (size_t)p[8] * 3u;
         const int m = at < len ? p[at] : 0;
@@ -539,9 +734,18 @@ static void load_drm2(KApp *a, const uint8_t *p, size_t len)
 static void load_lock(KApp *a, const uint8_t *p, size_t len)
 {
     size_t q;
-    for (q = 0; q + 4 <= len && a->n_locks < K_LOCKS; q += 4) {
+    for (q = 0; q + 4 <= len; q += 4) {
         const int at = p[q], t = p[q + 1] >> 4, lane = p[q + 1] & 7, code = p[q + 2];
         int k = -1, i;
+#if K_TRACKS < K_PARK_TRACKS
+        if (t >= K_TRACKS && t < K_PARK_TRACKS && (at >> 4) < NPAT && a->park_nlocks < K_LOCKS) {
+            a->park_locks[a->park_nlocks][0] = p[q]; a->park_locks[a->park_nlocks][1] = p[q + 1];
+            a->park_locks[a->park_nlocks][2] = p[q + 2]; a->park_locks[a->park_nlocks][3] = p[q + 3];
+            a->park_nlocks++;
+            continue;
+        }
+#endif
+        if (a->n_locks >= K_LOCKS) continue;
         if (t >= K_TRACKS || (at >> 4) >= NPAT) continue;
         if (code == LOCK_FILE_LEVEL) k = K_LOCK_LEVEL;
         else if (code == LOCK_FILE_PAN) k = K_LOCK_PAN;
@@ -562,9 +766,17 @@ static void load_lock(KApp *a, const uint8_t *p, size_t len)
 static void load_hitx(KApp *a, const uint8_t *p, size_t len)
 {
     size_t q;
-    for (q = 0; q + 3 <= len && a->n_hitx < K_HITX; q += 3) {
+    for (q = 0; q + 3 <= len; q += 3) {
         const int at = p[q], t = p[q + 1] >> 4, lane = p[q + 1] & 7, fx = p[q + 2] & 0x3F;
         int i, dup = 0;
+#if K_TRACKS < K_PARK_TRACKS
+        if (t >= K_TRACKS && t < K_PARK_TRACKS && (at >> 4) < NPAT && fx && a->park_nhitx < K_HITX) {
+            a->park_hitx[a->park_nhitx][0] = p[q]; a->park_hitx[a->park_nhitx][1] = p[q + 1]; a->park_hitx[a->park_nhitx][2] = p[q + 2];
+            a->park_nhitx++;
+            continue;
+        }
+#endif
+        if (a->n_hitx >= K_HITX) continue;
         if (t >= K_TRACKS || (at >> 4) >= NPAT || !fx || K_FX_NUDGE(fx) < K_NUDGE_MIN) continue;
         for (i = 0; i < a->n_hitx; i++) dup |= a->hitx[i].track == t && a->hitx[i].at == at && a->hitx[i].lane == lane;
         if (!dup) a->hitx[a->n_hitx++] = (KHitX){(uint8_t)t, (uint8_t)at, (uint8_t)lane, (uint8_t)fx};
@@ -704,8 +916,7 @@ int k_song_load(KApp *a, const uint8_t *buf, size_t n)
         if (rc != K_SONG_OK) return rc;
         end = HDR + r16(buf + 6);
     }
-    /* a song of more tracks than this device's opens with its first tracks (decided 2026-11-09): every chunk of a track past
-     * K_TRACKS is skipped, its SONG columns and mute / solo bits left out. Saved here, it keeps only those */
+    /* a song of more tracks than this device's opens with the tracks it plays. The others are kept as read and written back on save */
     /* From here on it cannot fail: start from a fresh app that keeps what the device owns, then apply what is valid. */
     unsigned lay = a->lay;
     uint8_t set_v[K_SETTINGS];
@@ -732,6 +943,13 @@ int k_song_load(KApp *a, const uint8_t *buf, size_t n)
         const uint8_t *d = buf + pos + CH_HDR;
         size_t len = r16(buf + pos + 4);
         tag = TAG(buf[pos], buf[pos + 1], buf[pos + 2], buf[pos + 3]);
+#if K_TRACKS < K_PARK_TRACKS
+        if (park_track_chunk(tag) && len >= 1 && d[0] >= K_TRACKS && d[0] < K_PARK_TRACKS) {   /* kept whole, not played here */
+            park_put(a, buf + pos, CH_HDR + len);
+            pos += CH_HDR + len;
+            continue;
+        }
+#endif
 #if K_WITH_SAMPLES
         if (tag == TAG('S', 'M', 'P', 'L') && len >= 2) load_smpl(d[0], d, len);   /* (never trusted: load_smpl) */
 #endif
@@ -739,6 +957,9 @@ int k_song_load(KApp *a, const uint8_t *buf, size_t n)
             const KParamDesc *c = k_page_desc(K_PAGE_CLOCK);
             a->bpm = k_param_clamp(&c[0], d[0]); a->swing = k_param_clamp(&c[1], d[1]); a->clock_src = k_param_clamp(&c[2], d[2]);
             a->mute = (uint8_t)(d[3] & ((1u << K_TRACKS) - 1u)); a->solo = (uint8_t)(d[4] & ((1u << K_TRACKS) - 1u));
+#if K_TRACKS < K_PARK_TRACKS
+            a->park_mute = (uint8_t)(d[3] & ~((1u << K_TRACKS) - 1u)); a->park_solo = (uint8_t)(d[4] & ~((1u << K_TRACKS) - 1u));
+#endif
         } else if (tag == TAG('S', 'C', 'N', '2')) {   /* the scenes used: number, tracks, two cells a byte (a track not in it rests) */
             size_t q = 0;
             while (q + 2 <= len) {
@@ -747,6 +968,10 @@ int k_song_load(KApp *a, const uint8_t *buf, size_t n)
                 if (!tr || q + 2 + nb > len) break;
                 if (sc < K_SCENES) for (t = 0; t < K_TRACKS; t++)
                     a->scene[sc][t] = (uint8_t)(t < tr ? clampi((d[q + 2 + t / 2] >> ((t & 1) * 4)) & 15, 0, 4) : K_SCENE_REST);
+#if K_TRACKS < K_PARK_TRACKS
+                if (sc < K_SCENES) for (t = K_TRACKS; t < K_PARK_TRACKS && t < tr; t++)
+                    a->park_scene[sc][t] = (uint8_t)clampi((d[q + 2 + t / 2] >> ((t & 1) * 4)) & 15, 0, 4);
+#endif
                 q += 2 + nb;
             }
         } else if (tag == TAG('C', 'H', 'A', 'N') && len >= 1) {   /* the chain: count, (scene, bars) each, its end (an entry of 0 bars ends it) */
@@ -778,12 +1003,44 @@ int k_song_load(KApp *a, const uint8_t *buf, size_t n)
         else if (tag == TAG('L', 'O', 'C', 'K')) load_lock(a, d, len);
         else if (tag == TAG('H', 'I', 'T', 'X')) load_hitx(a, d, len);
         else if (tag == TAG('N', 'A', 'M', 'E')) load_name(a->song_name, d, len);
+        else if (tag == TAG('M', 'O', 'T', 'N') && len >= 1) {
+            size_t q;
+            a->motion_on = (uint8_t)(d[0] & ((1u << K_TRACKS) - 1u));
+            a->n_motion = 0;
+            for (q = 1; q + 4 <= len && a->n_motion < K_MOTIONS; q += 4) {
+                const int at = d[q], t = d[q + 1] >> 4, lane = d[q + 1] & 7, code = d[q + 2];
+                int k = code, v = unbias(d[q + 3]);
+                if (t >= K_TRACKS || (at >> 4) > 3) continue;
+                if (code == LOCK_FILE_LEVEL) k = K_LOCK_LEVEL;
+                else if (code == LOCK_FILE_PAN) k = K_LOCK_PAN;
+                k_motion_set(a, t, at, lane, k, v);
+            }
+            a->motion_on = (uint8_t)(d[0] & ((1u << K_TRACKS) - 1u));
+        }
+        else if (tag == TAG('F', 'M', '6', 'P') && len >= 25 && d[0] < K_TRACKS) {
+            int o, j;
+            for (o = 0; o < 6; o++) for (j = 0; j < 4; j++) {
+                const KParamDesc *dsc = &k_engine_at(k_engine_find(K_UID('K', 'F', 'M', '6')))->edit[4 + j];
+                a->fm6[d[0]][o][j] = (KVal)k_param_clamp(dsc, unbias(d[1 + o * 4 + j]));
+            }
+        }
+        else if (tag == TAG('P', 'L', 'A', 'Y') && len >= 1) {
+            int t2, k, nt = d[0] < K_TRACKS ? d[0] : K_TRACKS;
+            for (t2 = 0; t2 < nt && 1 + (t2 + 1) * 24 <= (int)len; t2++) {
+                const uint8_t *q = d + 1 + t2 * 24;
+                for (k = 0; k < 8; k++) a->params[t2][K_PAGE_LFO2][k] = k_param_clamp(&k_page_desc(K_PAGE_LFO2)[k], unbias(q[k]));
+                for (k = 0; k < 12; k++) a->params[t2][K_PAGE_MOD][k] = k_param_clamp(&k_page_desc(K_PAGE_MOD)[k], unbias(q[8 + k]));
+                a->params[t2][K_PAGE_VOICE][0] = clampi(q[20], 0, 3); a->params[t2][K_PAGE_VOICE][1] = clampi(q[21], 0, 127);
+                a->params[t2][K_PAGE_CHORD][0] = clampi(q[22], 0, 9); a->params[t2][K_PAGE_CHORD][1] = clampi(q[23], 0, 4);
+            }
+        }
         pos += CH_HDR + len;
     }
     k_scene_find(a);   /* (the scene that sounds, if one does) */
     k_hist_clear(a);   /* (D7: another song: nothing to go back to) */
     k_open_page(a, K_PAGE_MIXER);   /* opened on the mixer, HOME's first (the layout anew: the engines may have changed) */
-    {   /* a plugin missing: said at once, as a DAW lists them on opening */
+    if (k_park_count(a)) k_balloon_show(&a->balloon, K_BALLOON_TRACKS, a->clock_ms);   /* tracks this device does not play, kept */
+    else {   /* a plugin missing: said at once, as a DAW lists them on opening */
         int t;
         for (t = 0; t < K_TRACKS; t++) if (k_track_missing(a, t)) { k_balloon_show(&a->balloon, K_BALLOON_MISSING, a->clock_ms); break; }
     }
@@ -798,7 +1055,7 @@ size_t k_preset_max_size(void)
     size_t params = 0;
     int i;
     for (i = 0; i < NPAGES; i++) if (sound_mask() >> i & 1u) params += (size_t)pcount(PAGES[i].page) * 3u;
-    return HDR + (CH_HDR + K_NAME_LEN) + (CH_HDR + 1 + 4 + 1 + 1 + 1 + 1 + K_ENGINE_PARAMS * 3) + (CH_HDR + 1 + K_LANES * K_LANE_VALS) + (CH_HDR + 1 + params) + CRCLEN   /* (TRAK's lanes, or KIT) */
+    return HDR + (CH_HDR + K_NAME_LEN) + (CH_HDR + 1 + 4 + 1 + 1 + 1 + 1 + K_ENGINE_PARAMS * 3) + (CH_HDR + 1 + K_LANES * K_LANE_VALS) + (CH_HDR + 1 + params) + (CH_HDR + 1 + 24) + CRCLEN   /* (TRAK's lanes, or KIT, and an FM6 patch) */
 #if K_WITH_SAMPLES
            + (CH_HDR + 1 + K_SMP_NAME)   /* SMPL */
 #endif
@@ -816,6 +1073,12 @@ size_t k_preset_save(const KApp *a, int t, const char *name, uint8_t *buf, size_
     len_at = w.n; w16(&w, 0);
     wname(&w, name);
     wtrak(&w, a, t, 0);
+    if (k_engine_uid(a->sound[t]) == K_UID('K', 'F', 'M', '6')) {
+        int o, j;
+        wtag(&w, TAG('F', 'M', '6', 'P')); w16(&w, 1 + 24);
+        w8(&w, 0);
+        for (o = 0; o < 6; o++) for (j = 0; j < 4; j++) wbias(&w, a->fm6[t][o][j]);
+    }
     if (k_is_drum(a, t) && !trak_lanes(a, t)) {   /* DRUM's kit (an outside drum's lanes are TRAK's) */
         wtag(&w, TAG('K', 'I', 'T', ' ')); w16(&w, K_LANES * K_LANE_VALS);
         for (l = 0; l < K_LANES; l++) for (j = 0; j < K_LANE_VALS; j++) w8(&w, (unsigned)clampi(a->lane_p[t][l][j], 0, 127));
@@ -841,7 +1104,13 @@ int k_preset_load(KApp *a, int t, const uint8_t *buf, size_t n)
         size_t len = r16(buf + pos + 4);
         uint32_t tag = TAG(buf[pos], buf[pos + 1], buf[pos + 2], buf[pos + 3]);
         if (tag == TAG('T', 'R', 'A', 'K')) load_trak_to(a, t, d, len, 0);
-        else if (tag == TAG('K', 'I', 'T', ' ') && len >= K_LANES * 9) {
+        else if (tag == TAG('F', 'M', '6', 'P') && len >= 25) {
+            int o, j;
+            for (o = 0; o < 6; o++) for (j = 0; j < 4; j++) {
+                const KParamDesc *dsc = &k_engine_at(k_engine_find(K_UID('K', 'F', 'M', '6')))->edit[4 + j];
+                a->fm6[t][o][j] = (KVal)k_param_clamp(dsc, unbias(d[1 + o * 4 + j]));
+            }
+        } else if (tag == TAG('K', 'I', 'T', ' ') && len >= K_LANES * 9) {
             int l;
             const int nv = len >= K_LANES * K_LANE_VALS ? K_LANE_VALS : 9;   /* (a preset from before PAN: centred) */
             for (l = 0; l < K_LANES; l++) for (j = 0; j < K_LANE_VALS; j++)

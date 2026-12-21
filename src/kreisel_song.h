@@ -31,6 +31,8 @@
  *         whose TRAK has an outside drum's lanes: track, 4 x 8 x u16 (the patterns' lanes alone). (Older: 10 x u16, 10 x 3 values)
  *   PRMS  per track: track, then entries (page id, parameter, value+128) for each host parameter that is not at its default
  *   NAME  the song's name (up to K_NAME_LEN of A-Z 0-9 space - .), when it has one
+ *   MOTN  motion: the tracks that play it (a bit each), then 4 bytes an event: at, track << 4 | lane, the value (250 level, 251 pan), value + 128
+ *   FM6P  an FM6 track's six operators, 4 values each (ratio, level, attack, release), value + 128. The TRAK holds the operator OP selects
  * Not saved (UI or device state): the page, focus, window, menu, balloon, touched cards, the track and step/lane in hand, the
  * play state and position, recording, the held keys and live notes, the battery, the number of cards shown, the output level
  * (MASTER) and the octave (a device's controls). */
@@ -40,7 +42,7 @@
 
 #define K_SONG_FORMAT 2   /* 2 (2026-11-21): ROL2 DRM2 COND LOCK HITX; a track writes its notes or its lanes, not both. 1 still read */
 enum { K_SONG_OK = 0, K_SONG_ERR_ARG = -1, K_SONG_ERR_MAGIC = -2, K_SONG_ERR_VERSION = -3, K_SONG_ERR_TRUNC = -4, K_SONG_ERR_CRC = -5,
-       K_SONG_ERR_TRACKS = -6 };   /* TRACKS: no longer returned (a song of more tracks opens with its first ones) */
+       K_SONG_ERR_TRACKS = -6 };   /* TRACKS: no longer returned. A song of more tracks opens; the tracks past this device's are kept and written back */
 
 /* Bytes written for app (0 when cap is too small or an argument is 0). buf may be unaligned. */
 size_t k_song_save(const KApp *app, uint8_t *buf, size_t cap);
