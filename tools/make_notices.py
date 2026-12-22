@@ -22,9 +22,7 @@ BSP_SRC = "https://github.com/hugelton/felucca-bsp"
 FUNE_SRC = "https://github.com/hugelton/Fune"
 LINK_SRC = "https://github.com/Ableton/link"
 # where Fune's changes to felucca-bsp's files are published (MPL-2.0 section 3.2)
-BSP_FUNE_SRC = ("the changes Fune makes to its files are published in felucca-bsp's pull requests "
-                  "https://github.com/hugelton/felucca-bsp/pull/38 (chip/usb.c), /pull/39 (boards/fm1/fm1_input.h) and "
-                  "/pull/40 (chip/ota.c), and the SMK-37 board in https://github.com/hugelton/felucca-bsp-smk37")
+BSP_FUNE_SRC = "https://github.com/hugelton/felucca-bsp-fune-dev"   # (changes go back to felucca-bsp as pull requests)
 
 ZLIB = """Simple DirectMedia Layer
 Copyright (C) 1997-2024 Sam Lantinga <slouken@libsdl.org>
@@ -102,6 +100,10 @@ def main():
             "JieLi AC79 AIoT SDK: boot files in the firmware package (Apache License 2.0)",
             "uboot.boot, cfg_tool.bin and eq_cfg_hw.bin from the JieLi AC79 AIoT SDK (JieLi Technology) are put into the "
             "firmware package unchanged. They are under the Apache License 2.0, below."))
+        parts.append(section(
+            "Official plugins built into the FM-1 firmware: EPNO, Ensemble, Vector (Mozilla Public License 2.0) and Acid (MIT License)",
+            "Source: https://github.com/hugelton/fune-plugins. The FM-1 firmware only (not the SMK-37's). Acid's licence, with "
+            "Open303's, which it is based on:\n\n" + text("extern/fune-plugins/acid/LICENSE")))
     parts.append(section("Inter Tight (SIL Open Font License 1.1)", "Drawn into Fune's screens.\n\n" + text("assets/fonts/OFL-InterTight.txt")))
     parts.append(section("Press Start 2P (SIL Open Font License 1.1)", "Drawn into Fune's tracker and LOFI screens.\n\n" + text("assets/fonts/OFL-PressStart2P.txt")))
     parts.append(section("Fukiai icon font (MIT License)", text("assets/fonts/MIT-Fukiai.txt")))

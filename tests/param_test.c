@@ -149,8 +149,8 @@ int main(void)
         assert(a.params[1][K_PAGE_MIXER][1] == 10 && !a.recording && a.balloon.kind == K_BALLOON_UNDO);   /* undone, REC not armed */
         k_dispatch(&a, (KAction){K_ACT_REDO, 0, 0, 30}); assert(a.params[1][K_PAGE_MIXER][1] == 50);   /* forward: redone (D7; the FM-1: REC held) */
         k_dispatch(&a, (KAction){K_ACT_HOME_UP, 0, 0, 40}); assert(a.page == K_PAGE_HOME && !a.settings_open);   /* (HOME's release: nothing) */
-        k_dispatch(&a, (KAction){K_ACT_HOME_DOWN, 0, 0, 1000}); k_tick(&a, 1000 + K_HOME_SETTINGS_MS); assert(a.settings_open);   /* held a while first: */
-        k_dispatch(&a, (KAction){K_ACT_REC, 0, 0, 1700}); assert(!a.settings_open && a.params[1][K_PAGE_MIXER][1] == 10);   /* still undo, the settings gone */
+        k_dispatch(&a, (KAction){K_ACT_HOME_DOWN, 0, 0, 1000}); k_tick(&a, 2200); assert(!a.settings_open);   /* held a long while first: */
+        k_dispatch(&a, (KAction){K_ACT_REC, 0, 0, 1700}); assert(!a.settings_open && a.params[1][K_PAGE_MIXER][1] == 10);   /* still undo */
         k_dispatch(&a, (KAction){K_ACT_HOME_UP, 0, 0, 1800}); assert(!a.settings_open && a.page == K_PAGE_HOME);
         k_dispatch(&a, (KAction){K_ACT_REDO, 0, 0, 1900}); assert(a.params[1][K_PAGE_MIXER][1] == 50);   /* Cmd+Shift+Z: redone (D7) */
         a.balloon.kind = K_BALLOON_NONE; a.settings_open = 1;
@@ -158,26 +158,32 @@ int main(void)
         a.settings_open = 0;
         k_dispatch(&a, (KAction){K_ACT_UNDO, 0, 0, 2100}); assert(a.params[1][K_PAGE_MIXER][1] == 10 && a.balloon.kind == K_BALLOON_UNDO);
         k_dispatch(&a, (KAction){K_ACT_HOME_DOWN, 0, 0, 2000}); k_tick(&a, 2600); k_dispatch(&a, (KAction){K_ACT_SELECT_DELTA, 1, 0, 2700});
-        assert(!a.settings_open && a.track == 1);   /* HOME + SELECT, slow: the track, not the settings */
+        assert(!a.settings_open && a.track == 1);   /* HOME + SELECT, slow: the track */
         k_dispatch(&a, (KAction){K_ACT_HOME_UP, 0, 0, 2800});
-        k_dispatch(&a, (KAction){K_ACT_HOME_DOWN, 0, 0, 3000}); k_tick(&a, 3000 + K_HOME_SETTINGS_MS); k_dispatch(&a, (KAction){K_ACT_HOME_UP, 0, 0, 3100 + K_HOME_SETTINGS_MS});
-        assert(a.settings_open);   /* (held alone: the settings stay) */
+        k_dispatch(&a, (KAction){K_ACT_HOME_DOWN, 0, 0, 3000}); k_dispatch(&a, (KAction){K_ACT_PAGE_GROUP_DOWN, K_GROUP_GLO, 0, 3100}); k_dispatch(&a, (KAction){K_ACT_PAGE_GROUP_UP, K_GROUP_GLO, 0, 3200}); k_dispatch(&a, (KAction){K_ACT_HOME_UP, 0, 0, 3300});
+        assert(a.settings_open);   /* (HOME + GLO: the settings stay) */
         k_dispatch(&a, (KAction){K_ACT_OCTAVE_DELTA, -1, 0, 4500}); assert(a.settings_open && a.octave == -1); a.octave = 0;   /* OCT-: the octave */
         k_dispatch(&a, (KAction){K_ACT_HOME_DOWN, 0, 0, 4600}); k_dispatch(&a, (KAction){K_ACT_HOME_UP, 0, 0, 4610}); assert(!a.settings_open);   /* HOME: back */
     }
-    {   /* a page key: a press turns its pages, held + SELECT its tools, the release does nothing more, SAVE does it, HOME lets go
-         * */
+    {   /* a page key: a press turns its pages, held + SELECT its picker (the release goes to the page it is on); the tools are HOME held + SAVE:
+         * SAVE does one, HOME lets go */
         k_init(&a); k_open_page(&a, K_PAGE_HOME); a.params[1][K_PAGE_MIXER][1] = 10;
         k_dispatch(&a, (KAction){K_ACT_PAGE_GROUP_DOWN, K_GROUP_GLO, 0, 10}); k_dispatch(&a, (KAction){K_ACT_PAGE_GROUP_UP, K_GROUP_GLO, 0, 20}); assert(a.page == K_PAGE_SONG);   /* GLO: SONG first */
         k_dispatch(&a, (KAction){K_ACT_PAGE_GROUP_DOWN, K_GROUP_GLO, 0, 30}); k_dispatch(&a, (KAction){K_ACT_PAGE_GROUP_UP, K_GROUP_GLO, 0, 40}); assert(a.page == K_PAGE_BUS1);
         k_open_page(&a, K_PAGE_HOME); a.tools_sel = 0;
         k_dispatch(&a, (KAction){K_ACT_PAGE_GROUP_DOWN, K_GROUP_GLO, 0, 100});
-        k_dispatch(&a, (KAction){K_ACT_SELECT_DELTA, 1, 0, 110}); assert(a.page == K_PAGE_MIXER && a.tools_open && a.tools_sel == 0);   /* the first detent: the list */
-        k_dispatch(&a, (KAction){K_ACT_SELECT_DELTA, 2, 0, 120}); assert(a.tools_sel == 2 && k_tools_item(&a, 2) == K_TOOL_MX_PANS && a.track == 0);
-        k_dispatch(&a, (KAction){K_ACT_PAGE_GROUP_UP, K_GROUP_GLO, 0, 130}); assert(a.page == K_PAGE_MIXER && a.tools_open && a.params[1][K_PAGE_MIXER][1] == 10);   /* let go: not done */
-        k_dispatch(&a, (KAction){K_ACT_SAVE, 0, 0, 140}); assert(!a.tools_open && !a.save_open && a.params[1][K_PAGE_MIXER][1] == 50 && a.octave == 0);   /* SAVE: done */
-        k_dispatch(&a, (KAction){K_ACT_PAGE_GROUP_DOWN, K_GROUP_GLO, 0, 200}); k_dispatch(&a, (KAction){K_ACT_SELECT_DELTA, 1, 0, 210});
-        k_dispatch(&a, (KAction){K_ACT_PAGE_GROUP_UP, K_GROUP_GLO, 0, 220}); k_dispatch(&a, (KAction){K_ACT_HOME_DOWN, 0, 0, 230}); k_dispatch(&a, (KAction){K_ACT_HOME_UP, 0, 0, 231});
+        k_dispatch(&a, (KAction){K_ACT_SELECT_DELTA, 1, 0, 110}); assert(a.menu_open && a.menu_is_hold && a.menu_group == K_GROUP_GLO && a.menu_selected == 1 && !a.tools_open);   /* the first detent: the picker (HOME is none of GLO's: from the first) */
+        k_dispatch(&a, (KAction){K_ACT_SELECT_DELTA, 1, 0, 120}); assert(a.menu_selected == 2);
+        k_dispatch(&a, (KAction){K_ACT_PAGE_GROUP_UP, K_GROUP_GLO, 0, 130}); assert(a.page == K_PAGE_BUS2 && !a.menu_open && !a.tools_open);   /* let go: there */
+        k_open_page(&a, K_PAGE_MIXER); a.tools_sel = 0;
+        k_dispatch(&a, (KAction){K_ACT_HOME_DOWN, 0, 0, 200}); k_dispatch(&a, (KAction){K_ACT_SAVE, 0, 0, 210});
+        assert(a.page == K_PAGE_MIXER && a.tools_open && a.tools_sel == 0 && !a.save_open);   /* HOME held + SAVE: the list */
+        k_dispatch(&a, (KAction){K_ACT_HOME_UP, 0, 0, 215}); assert(a.tools_open);   /* (HOME's release: nothing more) */
+        k_dispatch(&a, (KAction){K_ACT_SELECT_DELTA, 2, 0, 220}); assert(a.tools_sel == 2 && k_tools_item(&a, 2) == K_TOOL_MX_PANS && a.track == 0);
+        assert(a.params[1][K_PAGE_MIXER][1] == 10);   /* (not done) */
+        k_dispatch(&a, (KAction){K_ACT_SAVE, 0, 0, 240}); assert(!a.tools_open && !a.save_open && a.params[1][K_PAGE_MIXER][1] == 50 && a.octave == 0);   /* SAVE: done */
+        k_dispatch(&a, (KAction){K_ACT_HOME_DOWN, 0, 0, 300}); k_dispatch(&a, (KAction){K_ACT_SAVE, 0, 0, 310}); k_dispatch(&a, (KAction){K_ACT_HOME_UP, 0, 0, 315}); assert(a.tools_open);
+        k_dispatch(&a, (KAction){K_ACT_HOME_DOWN, 0, 0, 330}); k_dispatch(&a, (KAction){K_ACT_HOME_UP, 0, 0, 331});
         assert(!a.tools_open && a.page == K_PAGE_MIXER);   /* HOME: let go, the page stays */
         k_open_page(&a, K_PAGE_FX); k_dispatch(&a, (KAction){K_ACT_OCTAVE_DELTA, -1, 0, 240}); assert(a.page == K_PAGE_FX && a.octave == -1);   /* OCT- on a page: the octave */
         k_open_page(&a, K_PAGE_STEP); a.focused = 0; { uint16_t b = a.steps[0][0];

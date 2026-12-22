@@ -253,7 +253,11 @@ static void lcd_init(void)
     if (lcd_gamma >= 3u)
         lcd_panel_gamma();
     lcd_cmd(0x29, 0, 0);                        /* DISPON */
-    fm1_lcd_baud(4);                            /* 12 MHz */
+#ifdef FM1_BOARD_SMK37
+    fm1_lcd_baud(4);                            /* 12 MHz (faster: not tried on this board) */
+#else
+    fm1_lcd_baud(1);                            /* 30 MHz: clean on the FM-1, checked by eye (2026-12-22) */
+#endif
 }
 static void lcd_window_x(uint32_t x0, uint32_t x1, uint32_t y0, uint32_t y1)   /* columns x0..x1, rows y0..y1 */
 {
@@ -698,6 +702,7 @@ static uint8_t input_seen;                  /* something changed since the scree
 #endif
 #include "fm1_bootcheck.c"                      /* where it was started from: only M-VAVE's own bootloader, mapped at 0x4000 */
 #include "fm1_store.c"                          /* SAVE's songs and presets in flash (A/B sector pairs), ported from Felucca */
+void fm1_official_plugins(void);             /* fm1_official.c */
 #include "fm1_plugins.c"                        /* outside plugins: images in flash, run in place (kreisel_plugin_image.h) */
 
 /* the main loop: every packet that came in (USB or TRS) to the core; any channel */
@@ -752,7 +757,7 @@ static void btn_event(uint32_t i, int down, uint32_t now)
     int g = BTN_GROUP[i];
     if (down) {
         if (g >= 0) act(K_ACT_PAGE_GROUP_DOWN, g, 0, now);
-        else if (i == MB_HOME) act(K_ACT_HOME_DOWN, 0, 0, now);   /* a short press is HOME, held it opens the settings */
+        else if (i == MB_HOME) act(K_ACT_HOME_DOWN, 0, 0, now);   /* a short press is HOME; held, its strip (+ GLO: the settings) */
         else if (i == MB_SAVE) act(K_ACT_SAVE, 0, 0, now);   /* a menu row confirmed, or the SAVE page (songs, presets: fm1_store.c) */
         else if (i == MB_PLAY) act(K_ACT_PLAY, 0, 0, now);
         else if (i == MB_REC) { rec_home = app.home_held ? 1 : 0; rec_ms = now; act(K_ACT_REC, 0, 0, now); }   /* (HOME held: a step back) */
@@ -1076,6 +1081,7 @@ static void diag_audio_reset(void)
     audio_same_half = 0;
 #endif
 }
+extern int ui_scope_tiles;   /* src/ui/draw_mixer.c */
 #include "fm1_console.c"                        /* the USB serial console (cdc_task), ported from Felucca */
 static void diag_send(void)
 {
@@ -1287,6 +1293,9 @@ static void app_main(void)
         boot_locked = 1;
         boot_locked_main();
     }
+#ifndef FM1_BOARD_SMK37
+    fm1_official_plugins();                      /* the built-in official ones, ahead of the installed (fm1_official.c) */
+#endif
     pl_boot(home_held);                         /* the outside plugins in flash (fm1_plugins.c): before the song, which may name them */
     {   /* the last saved song, unless the boot before failed: a fault (kdiag.prev_why 1), a watchdog reset (p3_rst bit 2), or a boot
          * that never got healthy (guard.failed). Before the audio starts, which then reads the song (k_audio_sync). */

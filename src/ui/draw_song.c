@@ -162,26 +162,11 @@ void draw_strip_at(const KApp *a, KRect box)
         } else g_rrect_frame(&cv, x, by, w, bh, 3, k_mix(th.surf, th.text, 10), th.surf);
     }
 }
-/* K12: another page key held (SYNTH, FX, EDIT): the strip says what SELECT does now, its cap, the
- * drawn arrow, then the tools it opens as their pictures, in their list's order. No words */
-static int tools_strip_h(void) { return 30; }
-static void draw_tools_strip(const KApp *a, KRect box)
-{
-    KTool tl[12];
-    const int n = k_tools_of(a, (KPage)k_held_tools_page(a), tl, 12), cy = box.y + box.h / 2;
-    int x = box.x + 6, i, cw;
-    g_rrect_frame(&cv, box.x, box.y, box.w, box.h, 6, k_mix(th.surf, th.text, 22), th.surf);
-    if (prof->input & K_IN_KNOBS) { x += keycap(x, cy - 8, "SELECT", 1) + 5; draw_wait_arrow(x, cy, 12, th.text); x += 12 + 6; }   /* (its encoder: the FM-1's) */
-    cw = n ? (box.x + box.w - 6 - x) / n : 0;
-    if (cw > 24) cw = 24;
-    for (i = 0; i < n; i++) g_icon(&cv, x + i * cw + (cw - 16) / 2, cy - 8, 16, tool_icon(tl[i]), th.mid);
-}
 /* HOME's strip: HOME held a moment, alone: what HOME + a control does, as
  * the control's cap and a picture, two rows of three. SELECT the track (the tracks' colours, the one in hand bright), K1-4 the default,
- * PLAY on from where it stopped, REC undo, PRESETS the octave, HOME held on: the settings, a ring counting down to them. No words */
-void draw_wait_ring(int cx, int cy, int r, int left, int beats, uint32_t arc, uint32_t dim);   /* (draw_header.c) */
+ * PLAY on from where it stopped, REC undo, SAVE the page's tools, GLO the settings. No words */
 static int home_strip_h(void) { return 2 * 16 + 3 * 5; }
-static int home_pic_w(int k) { return k == 5 ? 16 + 4 + 13 : k == 2 ? 19 : 16; }
+static int home_pic_w(int k) { return k == 2 ? 19 : 16; }
 static void home_pic(const KApp *a, int k, int x, int y)
 {
     switch (k) {
@@ -193,18 +178,13 @@ static void home_pic(const KApp *a, int k, int x, int y)
     case 1: g_icon(&cv, x, y, 16, GI_T_INIT, th.mid); break;
     case 2: g_fill(&cv, x, y + 2, 2, 12, th.mid); g_icon(&cv, x + 3, y, 16, GI_PLAY, th.mid); break;   /* on from where it stopped */
     case 3: g_icon(&cv, x, y, 16, GI_T_UNDO, th.mid); break;
-    case 4: g_icon(&cv, x, y, 16, GI_P_OCTAVE, th.mid); break;
-    default: {   /* the settings, the ring the time left to them */
-        const uint32_t dt = now - a->home_since;
-        const int left = dt >= K_HOME_SETTINGS_MS ? 0 : (int)((K_HOME_SETTINGS_MS - dt) * K_STEPS / K_HOME_SETTINGS_MS);
-        g_icon(&cv, x, y, 16, GI_CONFIG, th.text);
-        draw_wait_ring(x + 16 + 4 + 6, y + 8, 6, left, 0, th.text, k_mix(th.surf, th.text, 22));
-        break; }
+    case 4: g_icon(&cv, x, y, 16, GI_T_TOOLS, th.mid); break;   /* (the page's tools) */
+    default: g_icon(&cv, x, y, 16, GI_CONFIG, th.mid); break;   /* the settings */
     }
 }
 static void draw_home_strip(const KApp *a, KRect box)
 {
-    static const char *const CAP[6] = {"SELECT", "K1-4", "PLAY", "REC", "PRESETS", "HOME"};
+    static const char *const CAP[6] = {"SELECT", "K1-4", "PLAY", "REC", "SAVE", "GLO"};
     int r, k;
     g_rrect_frame(&cv, box.x, box.y, box.w, box.h, 6, k_mix(th.surf, th.text, 22), th.surf);
     for (r = 0; r < 2; r++) {
@@ -226,9 +206,8 @@ void draw_strip(const KApp *a)
     {   const int hr = k_strip_rise(a, now) ? 0 : k_home_strip_rise(a, now), hh = home_strip_h();
         if (hr) { draw_home_strip(a, (KRect){(int16_t)2, (int16_t)(cv.h - 2 - hh * hr / 256), (int16_t)(cv.w - 4), (int16_t)hh}); return; }
     }
-    const int rise = k_strip_rise(a, now), h = a->group_held == K_GROUP_GLO ? strip_h() : tools_strip_h();
+    const int rise = k_strip_rise(a, now), h = strip_h();
     if (rise && a->group_held == K_GROUP_FX) { draw_live_surface(a, rise); return; }   /* FX held: Live FX's surface (draw_livefx.c) */
-    if (rise && a->group_held != K_GROUP_GLO) { draw_tools_strip(a, (KRect){(int16_t)2, (int16_t)(cv.h - 2 - h * rise / 256), (int16_t)(cv.w - 4), (int16_t)h}); return; }
     int i;
     if (!rise) {   /* (down: no squares to tap, but SONG's docked ones) */
         if (!strip_docked) { for (i = 0; i < 16; i++) strip_sq[i].w = 0; for (i = 0; i < 11; i++) strip_bk[i].w = 0; }

@@ -557,10 +557,11 @@ int main(int argc, char **argv)
             }
             else if (pg == K_PAGE_COUNT + 75) { k_open_page(&a, K_PAGE_HOME); a.song_sum = 1; a.song_changed = 1; a.battery = 1; a.charging = 0; snprintf(name, sizeof name, "battery_low_changed"); }   /* K9: the battery
                                                 * low, the song changed: the dot red as the battery */
-            else if (pg == K_PAGE_COUNT + 76 || pg == K_PAGE_COUNT + 77) {   /* K12: SYNTH held on its page, FX held on HOME: the strip, SELECT -> the tools */
+            else if (pg == K_PAGE_COUNT + 76 || pg == K_PAGE_COUNT + 77) {   /* SEQ held with SELECT turned (the page picker, STEP in hand), FX held on HOME (Live FX's surface) */
                 const int fx = pg == K_PAGE_COUNT + 77;
-                k_open_page(&a, fx ? K_PAGE_HOME : K_PAGE_SOUND);
-                k_dispatch(&a, (KAction){K_ACT_PAGE_GROUP_DOWN, fx ? K_GROUP_FX : K_GROUP_SOUND, 0, now - 600});
+                k_open_page(&a, fx ? K_PAGE_HOME : K_PAGE_ROLL);
+                k_dispatch(&a, (KAction){K_ACT_PAGE_GROUP_DOWN, fx ? K_GROUP_FX : K_GROUP_PATTERN, 0, now - 600});
+                if (!fx) k_dispatch(&a, (KAction){K_ACT_SELECT_DELTA, 1, 0, now - 590});
                 if (fx) {   /* Live FX: Wide locked (pressed twice), Low held hard; the sound's slices as a bar would give them */
                     int q;
                     k_dispatch(&a, (KAction){K_ACT_KEY, LFX_WIDE, 1, now - 500}); k_dispatch(&a, (KAction){K_ACT_KEY, LFX_WIDE, 0, now - 480});
@@ -572,7 +573,7 @@ int main(int argc, char **argv)
                         a.live.scope.wave[q][2] = (uint8_t)(e >= 4 && e < 7 ? 28 - (e - 4) * 7 : 5); a.live.scope.wave[q][3] = (uint8_t)(16 + (q * 7) % 9);
                     }
                 }
-                snprintf(name, sizeof name, "%s", fx ? "fx_held_strip" : "synth_held_strip");
+                snprintf(name, sizeof name, "%s", fx ? "fx_held_strip" : "page_picker");
             }
             else if (pg >= K_PAGE_COUNT + 78 && pg <= K_PAGE_COUNT + 79) {   /* the step data on STEP: locks on
                                                 * steps 1 3 5 (a dot), step 3 late (its line right), step 7 early, step 9 three hits, step 13 1:2 and
@@ -663,6 +664,13 @@ int main(int argc, char **argv)
                 return 1;
             }
             if ((!strcmp(name, "synth_hint") || !strcmp(name, "drum_hint")) && !(p->input & (K_IN_KNOBS | K_IN_KEYS))) continue;   /* (the hint names SELECT: a device that has one) */
+            if (pg == K_PAGE_HOME) {   /* (HOME's tiles are oscilloscopes: sound for them to show) */
+                static KAudio hau;
+                float buf[2 * 441]; int q;
+                k_audio_init(&hau, 44100); k_audio_sync(&hau, &a);
+                for (q = 0; q < K_TRACKS; q++) k_audio_note(&hau, q, q == 1 ? 36 : 45 + 7 * q, 110, 1);
+                for (q = 0; q < 6; q++) k_audio_render(&hau, buf, 441);
+            }
             if (!ui_draw_init(p, K_THEME_DARK)) return 1;
             ui_draw(&a, &c, now - 400); ui_draw(&a, &c, now - 200);
 #ifdef G_RECORD

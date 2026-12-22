@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
-/* Motion: a value set at a step and held until the next event of that value, or until the pattern ends.
- * A lock is the other kind: it lasts its step only. The sound's own values stay in the song. */
+/* Motion: a value set at a step and held until the next event of that value, or until the pattern ends; a smooth one
+ * (K_MOTION_SMOOTH) glides to that next event instead. A lock is the third kind: it lasts its step only. Together they are
+ * the automation (KAutoRow); the sound's own values stay in the song. */
 #include "kreisel.h"
 #include "kreisel_engine.h"
 #include <string.h>
@@ -88,8 +89,9 @@ int k_motion_find(const KApp *a, int t, int at, int lane, int k)
 {
     int i;
     if (!a) return -1;
+    lane &= K_LANES - 1;
     for (i = 0; i < a->n_motion; i++)
-        if (a->motion[i].track == t && a->motion[i].at == at && a->motion[i].lane == lane && a->motion[i].k == k) return i;
+        if (a->motion[i].track == t && a->motion[i].at == at && (a->motion[i].lane & (K_LANES - 1)) == lane && a->motion[i].k == k) return i;
     return -1;
 }
 
@@ -175,22 +177,52 @@ int k_auto_rows(const KApp *a, int t, int pat, KAutoRow *out, int max)
     pat &= 3;
     for (i = 0; i < a->n_motion && n < max; i++) {
         const KMotion *m = &a->motion[i];
-        if (m->track == t && (m->at >> 4) == pat) out[n++] = (KAutoRow){0, (uint8_t)i, m->at, m->lane, m->k, m->v};
+        if (m->track == t && (m->at >> 4) == pat)
+            out[n++] = (KAutoRow){(m->lane & K_MOTION_SMOOTH) ? K_AUTO_SMOOTH : K_AUTO_HOLD, (uint8_t)i, m->at,
+                                  (uint8_t)(m->lane & (K_LANES - 1)), m->k, m->v};
     }
     for (i = 0; i < a->n_locks && n < max; i++) {
         const KLock *l = &a->locks[i];
         if (l->track == t && (l->at >> 4) == pat) out[n++] = (KAutoRow){K_AUTO_LOCK, (uint8_t)i, l->at, l->lane, l->k, l->v};
     }
-    for (i = 1; i < n; i++) {
+    for (i = 1; i < n; i++) {   /* by step, the motion before the locks, then by value */
         const KAutoRow s = out[i];
+        const int sl = s.mode == K_AUTO_LOCK;
         for (j = i; j > 0; j--) {
             const KAutoRow *p = &out[j - 1];
-            if (p->at < s.at || (p->at == s.at && p->lock < s.lock) || (p->at == s.at && p->lock == s.lock && p->k <= s.k)) break;
+            const int pl = p->mode == K_AUTO_LOCK;
+            if (p->at < s.at || (p->at == s.at && pl < sl) || (p->at == s.at && pl == sl && p->k <= s.k)) break;
             out[j] = out[j - 1];
         }
         out[j] = s;
     }
     return n;
+}
+
+int k_auto_mode(KApp *a, int t, const KAutoRow *row, int mode)
+{
+    int i;
+    if (!a || !row || t < 0 || t >= K_TRACKS || mode < K_AUTO_HOLD || mode > K_AUTO_SMOOTH) return 0;
+    if (mode == row->mode) return 1;
+    if (row->mode != K_AUTO_LOCK && mode != K_AUTO_LOCK) {   /* hold <-> smooth: the flag */
+        if (row->idx >= a->n_motion) return 0;
+        if (mode == K_AUTO_SMOOTH) a->motion[row->idx].lane |= K_MOTION_SMOOTH;
+        else a->motion[row->idx].lane &= (uint8_t)~K_MOTION_SMOOTH;
+        a->motion_gen++;
+        return 1;
+    }
+    if (mode == K_AUTO_LOCK) {   /* a motion event to a lock of its step */
+        k_lock_set(a, t, row->at, row->lane, row->k, row->v);   /* (0 also when that lock was already there with this value) */
+        if (k_lock_find(a, t, row->at, row->lane, row->k) < 0) return 0;
+        i = k_motion_find(a, t, row->at, row->lane, row->k);
+        if (i >= 0) k_motion_del(a, i);
+        return 1;
+    }
+    if (!k_motion_set(a, t, row->at, row->lane, row->k, row->v)) return 0;   /* a lock to a motion event */
+    i = k_motion_find(a, t, row->at, row->lane, row->k);
+    if (i >= 0 && mode == K_AUTO_SMOOTH) a->motion[i].lane |= K_MOTION_SMOOTH;
+    k_lock_clear(a, t, row->at, row->lane, row->k);
+    return 1;
 }
 
 void k_motion_clear(KApp *a, int t, int pat)

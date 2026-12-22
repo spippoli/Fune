@@ -60,8 +60,8 @@ int main(void){
      assert(h.page==K_PAGE_SOUND&&h.octave==0&&h.balloon.kind==K_BALLOON_OCTAVE);   /* OCT on a page: the octave, the page stays */
      k_open_page(&h,K_PAGE_SONG);act(&h,K_ACT_OCTAVE_DELTA,-1,0,0);assert(h.page==K_PAGE_SONG&&h.octave==-1);h.octave=0;   /* SONG too: the octave (2026-11-22) */
      k_open_page(&h,K_PAGE_HOME);
-     act(&h,K_ACT_HOME_DOWN,0,0,3000);k_tick(&h,3000+K_HOME_SETTINGS_MS);act(&h,K_ACT_HOME_UP,0,0,3100+K_HOME_SETTINGS_MS);assert(h.page==K_PAGE_HOME);   /* held: nothing on its release (the settings) */
-     k_open_page(&h,K_PAGE_FX);act(&h,K_ACT_HOME_DOWN,0,0,6000);k_tick(&h,6000+K_HOME_SETTINGS_MS);act(&h,K_ACT_HOME_UP,0,0,6100+K_HOME_SETTINGS_MS);assert(h.page==K_PAGE_FX);}
+     act(&h,K_ACT_HOME_DOWN,0,0,3000);k_tick(&h,3000+K_HOME_TAP_MS);act(&h,K_ACT_HOME_UP,0,0,3100+K_HOME_TAP_MS);assert(h.page==K_PAGE_HOME);   /* held: nothing on its release */
+     k_open_page(&h,K_PAGE_FX);act(&h,K_ACT_HOME_DOWN,0,0,6000);k_tick(&h,6000+K_HOME_TAP_MS);act(&h,K_ACT_HOME_UP,0,0,6100+K_HOME_TAP_MS);assert(h.page==K_PAGE_FX);}
     assert(a.group_held==-1);
     act(&a,K_ACT_TRACK_DELTA,1,0,0);assert(a.track==1);
     act(&a,K_ACT_TRACK_DELTA,-1,0,0);assert(a.track==0);
@@ -70,8 +70,32 @@ int main(void){
     act(&a,K_ACT_PARAM_DELTA,0,99,0);assert(a.bpm==120+99);   /* SEQ's first card is the tempo */
     act(&a,K_ACT_PAGE_GROUP_DOWN,K_GROUP_ENV,0,100);act(&a,K_ACT_PAGE_GROUP_UP,K_GROUP_ENV,0,150);assert(a.page==K_PAGE_ENV1);   /* a press: its first page */
     act(&a,K_ACT_PAGE_GROUP_DOWN,K_GROUP_ENV,0,200);act(&a,K_ACT_PAGE_GROUP_UP,K_GROUP_ENV,0,250);assert(a.page==K_PAGE_ENV2);   /* again: the next */
-    act(&a,K_ACT_PAGE_GROUP_DOWN,K_GROUP_ENV,0,300);k_tick(&a,900);assert(!a.menu_open && !a.tools_open);   /* held alone: nothing */
-    act(&a,K_ACT_PAGE_GROUP_UP,K_GROUP_ENV,0,950);assert(a.page==K_PAGE_ENV2 && a.group_held==-1 && !a.menu_open);   /* (nor its release) */
+    act(&a,K_ACT_PAGE_GROUP_DOWN,K_GROUP_ENV,0,300);k_tick(&a,600);assert(!a.menu_open);k_tick(&a,900);assert(a.menu_open && a.menu_is_hold && !a.tools_open);   /* held a while: its picker */
+    act(&a,K_ACT_PAGE_GROUP_UP,K_GROUP_ENV,0,950);assert(a.page==K_PAGE_ENV2 && a.group_held==-1 && !a.menu_open && !a.menu_is_hold);   /* (let go, nothing turned: shut, the page stays) */
+    act(&a,K_ACT_PAGE_GROUP_DOWN,K_GROUP_ENV,0,1000);act(&a,K_ACT_SELECT_DELTA,1,0,1010);assert(a.menu_open && a.menu_is_hold && a.menu_selected==0);   /* SELECT: at once, ENV 2 -> ENV 1 */
+    act(&a,K_ACT_PAGE_GROUP_UP,K_GROUP_ENV,0,1020);assert(a.page==K_PAGE_ENV1 && a.group_held==-1 && !a.menu_open);   /* (let go: there) */
+    {   /* a page key pressed again reaches every page of its group (VOICE, LFO 2, MOD, SCL, CHORD too), and round */
+        static const struct{int g;KPage p[4];}W[3]={{K_GROUP_LFO,{K_PAGE_LFO,K_PAGE_LFO2,K_PAGE_MOD,K_PAGE_LFO}},{K_GROUP_EDIT,{K_PAGE_EDIT,K_PAGE_VOICE,K_PAGE_EDIT,K_PAGE_VOICE}},
+                                                    {K_GROUP_ARP,{K_PAGE_ARP,K_PAGE_SCL,K_PAGE_CHORD,K_PAGE_ARP}}};
+        KApp f;int i,j;k_init(&f);
+        for(i=0;i<3;i++){
+            k_open_page(&f,K_PAGE_HOME);
+            for(j=0;j<(i==1?2:4);j++){act(&f,K_ACT_PAGE_GROUP_DOWN,W[i].g,0,100u*(j+1));act(&f,K_ACT_PAGE_GROUP_UP,W[i].g,0,100u*(j+1)+20);assert(f.page==W[i].p[j]);}
+        }
+    }
+    {   /* HOME held + SAVE: the page's tools (SAVE alone is the SAVE page); HOME's release leaves them open; a page without tools: nothing */
+        KApp h;k_init(&h);k_open_page(&h,K_PAGE_ROLL);
+        act(&h,K_ACT_HOME_DOWN,0,0,100);act(&h,K_ACT_SAVE,0,0,110);assert(h.tools_open && !h.save_open && h.page==K_PAGE_ROLL);
+        act(&h,K_ACT_HOME_UP,0,0,120);assert(h.tools_open && h.page==K_PAGE_ROLL);
+        act(&h,K_ACT_BACK,0,0,130);assert(!h.tools_open);
+        k_open_page(&h,K_PAGE_ENV1);act(&h,K_ACT_HOME_DOWN,0,0,200);act(&h,K_ACT_SAVE,0,0,210);assert(!h.tools_open && !h.save_open);act(&h,K_ACT_HOME_UP,0,0,220);assert(h.page==K_PAGE_ENV1);
+        k_open_page(&h,K_PAGE_ROLL);act(&h,K_ACT_SAVE,0,0,300);assert(h.save_open);   /* SAVE alone: as ever */
+        act(&h,K_ACT_BACK,0,0,900);k_open_page(&h,K_PAGE_ROLL);assert(!h.save_open);
+        act(&h,K_ACT_HOME_DOWN,0,0,1000);k_tick(&h,5000);assert(!h.settings_open);act(&h,K_ACT_HOME_UP,0,0,5000);assert(!h.settings_open && h.page==K_PAGE_ROLL);   /* HOME held, however long: no settings, its release nothing */
+        act(&h,K_ACT_HOME_DOWN,0,0,6000);act(&h,K_ACT_PAGE_GROUP_DOWN,K_GROUP_GLO,0,6100);assert(h.settings_open && h.group_held==-1);   /* HOME + GLO: the settings */
+        act(&h,K_ACT_PAGE_GROUP_UP,K_GROUP_GLO,0,6150);act(&h,K_ACT_HOME_UP,0,0,6200);assert(h.settings_open && h.page==K_PAGE_ROLL);
+        act(&h,K_ACT_HOME_DOWN,0,0,7000);act(&h,K_ACT_PAGE_GROUP_DOWN,K_GROUP_GLO,0,7100);assert(!h.settings_open);act(&h,K_ACT_HOME_UP,0,0,7200);assert(h.page==K_PAGE_ROLL);   /* again: shut */
+    }
     {   KApp b;k_init(&b);k_open_page(&b,K_PAGE_SOUND);
         /* the universal menu during a held page key absorbs its key-up */
         act(&b,K_ACT_PAGE_GROUP_DOWN,K_GROUP_ENV,0,1100);
@@ -351,12 +375,16 @@ int main(void){
         k_tick(&r,1400);act(&r,K_ACT_KEY,6,0,1400);assert(r.roll[0][k].len==2);   /* held: its length from the step it went to */
         r.step_seen=-1;act(&r,K_ACT_KEY,4,1,1490);act(&r,K_ACT_KEY,4,0,1495);assert(r.rec_wait_n==0&&k_roll_at(&r,0,0,5,60)>=0);   /* (the step's start unseen: as before) */
     }
-    {   /* SEQ held alone a while: its tools; the release leaves them open, the page as it was */
+    {   /* SEQ held alone a while: its picker (ROLL, STEP, MOTION, Tracker); let go without a turn it shuts, the page as it was; SELECT moves it, the release goes there */
         KApp t;k_init(&t);k_open_page(&t,K_PAGE_ROLL);
-        act(&t,K_ACT_PAGE_GROUP_DOWN,K_GROUP_PATTERN,0,1000);k_tick(&t,1400);assert(!t.tools_open);
-        k_tick(&t,1500);assert(t.tools_open&&t.page==K_PAGE_ROLL);
-        act(&t,K_ACT_PAGE_GROUP_UP,K_GROUP_PATTERN,0,1700);assert(t.tools_open&&t.page==K_PAGE_ROLL&&t.group_held==-1);
+        act(&t,K_ACT_PAGE_GROUP_DOWN,K_GROUP_PATTERN,0,1000);k_tick(&t,1400);assert(!t.menu_open);
+        k_tick(&t,1500);assert(t.menu_open&&t.menu_is_hold&&t.menu_group==K_GROUP_PATTERN&&k_menu_count(&t)==4&&!t.tools_open&&t.page==K_PAGE_ROLL);
+        act(&t,K_ACT_PAGE_GROUP_UP,K_GROUP_PATTERN,0,1700);assert(!t.menu_open&&t.page==K_PAGE_ROLL&&t.group_held==-1&&!t.rows_view);
         act(&t,K_ACT_PAGE_GROUP_DOWN,K_GROUP_PATTERN,0,2000);act(&t,K_ACT_PAGE_GROUP_UP,K_GROUP_PATTERN,0,2100);assert(t.page==K_PAGE_STEP);   /* a press still turns the page */
+        act(&t,K_ACT_PAGE_GROUP_DOWN,K_GROUP_PATTERN,0,3000);act(&t,K_ACT_SELECT_DELTA,2,0,3010);assert(t.menu_open&&t.menu_selected==3&&k_menu_tracker(&t,3));
+        act(&t,K_ACT_PAGE_GROUP_UP,K_GROUP_PATTERN,0,3020);assert(!t.menu_open&&t.rows_view&&t.page==K_PAGE_STEP);   /* its last cell: the tracker view */
+        act(&t,K_ACT_PAGE_GROUP_DOWN,K_GROUP_PATTERN,0,4000);act(&t,K_ACT_SELECT_DELTA,-3,0,4010);act(&t,K_ACT_PAGE_GROUP_UP,K_GROUP_PATTERN,0,4020);
+        assert(!t.menu_open&&!t.rows_view&&t.page==K_PAGE_ROLL);
     }
     {   /* ROLL (the FM-1's column): SELECT walks a chord's notes low to high before the next step, and back high to low */
         KApp r;k_init(&r);k_open_page(&r,K_PAGE_ROLL);
@@ -440,20 +468,7 @@ int main(void){
         k_set_layout(&s,K_LAY_LEDS);k_open_page(&s,K_PAGE_MIXER);   /* (the FM-1: its LEDs) */
         act(&s,K_ACT_HOME_DOWN,0,0,1000);k_tick(&s,1100);act(&s,K_ACT_HOME_UP,0,0,1120);assert(s.page==K_PAGE_HOME && !s.settings_open);
         k_open_page(&s,K_PAGE_FX);
-        act(&s,K_ACT_HOME_DOWN,0,0,1400);k_tick(&s,1400+K_HOME_SETTINGS_MS);assert(s.settings_open && s.settings_sel==0);act(&s,K_ACT_HOME_UP,0,0,2600);assert(s.settings_open && s.page==K_PAGE_FX);   /* held: the settings over the page */
-        {   /* HOME held + another control is a combo: never the settings later (2026-11-22; ALGORITHM, a key, SAVE, a page key, the
-             * volume, a knob on SONG opened them anyway) */
-            KApp c;int k;
-            static const KAction OTHER[6]={{K_ACT_TYPE_DELTA,1,0,0},{K_ACT_KEY,0,1,0},{K_ACT_SAVE,0,0,0},{K_ACT_PAGE_GROUP_DOWN,K_GROUP_GLO,0,0},
-                                           {K_ACT_MASTER_DELTA,1,0,0},{K_ACT_KNOB_TURN,0,1,0}};
-            for(k=0;k<6;k++){
-                KAction e=OTHER[k];
-                k_init(&c);k_open_page(&c,k==5?K_PAGE_SONG:K_PAGE_SOUND);
-                act(&c,K_ACT_HOME_DOWN,0,0,1000);e.time_ms=1100;k_dispatch(&c,e);k_tick(&c,1100+K_HOME_SETTINGS_MS);
-                assert(!c.settings_open);
-            }
-            k_init(&c);act(&c,K_ACT_HOME_DOWN,0,0,1000);act(&c,K_ACT_KEY,0,0,1100);k_tick(&c,1000+K_HOME_SETTINGS_MS);assert(c.settings_open);   /* (a release: not a press) */
-        }
+        act(&s,K_ACT_HOME_DOWN,0,0,1400);act(&s,K_ACT_PAGE_GROUP_DOWN,K_GROUP_GLO,0,1500);assert(s.settings_open && s.settings_sel==0);act(&s,K_ACT_PAGE_GROUP_UP,K_GROUP_GLO,0,1600);act(&s,K_ACT_HOME_UP,0,0,2600);assert(s.settings_open && s.page==K_PAGE_FX);   /* HOME + GLO: the settings over the page */
         act(&s,K_ACT_PARAM_DELTA,0,2,2610);assert(s.set_v[K_SET_LEDS]==1 && !strcmp(k_setting_value(&s,K_SET_LEDS),"Dim"));
         act(&s,K_ACT_TYPE_DELTA,1,0,2620);assert(k_setting_tab(s.settings_sel)==1 && s.settings_sel==K_SET_RESTORE);   /* ALGORITHM: the tab */
         act(&s,K_ACT_FOCUS_NEXT,0,0,2630);assert(s.settings_sel==K_SET_CLEAR);

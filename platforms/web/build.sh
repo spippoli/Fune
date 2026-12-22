@@ -37,10 +37,11 @@ PY
 echo "built platforms/web/dist/kreisel_audio.wasm (+ .js: the base64 + worklet.js source, for the page)"
 # one file with the module inside, for a viewer that cannot load the script next to the page
 python3 - <<'PY'
-import re
+import os, re
 js = open('platforms/web/dist/kreisel.js').read().replace('</script>', '<\\/script>')
 au = open('platforms/web/dist/kreisel_audio.js').read()
 for src, out in (('index.html', 'standalone.html'), ('plugins.html', 'plugins.html')):
+    if not os.path.exists('platforms/web/' + src): continue   # (the public tree has the app alone)
     html = open('platforms/web/' + src).read()
     html = html.replace('<script src="dist/kreisel.js"></script>', '<script>' + js + '</script>')
     html = html.replace('<script src="dist/kreisel_audio.js"></script>', '<script>' + au + '</script>')

@@ -885,6 +885,12 @@ static void con_exec(const char *p)
         } else {
             con_err("type 'songclear yes' (erases every song and preset: " KS_RANGE_TEXT ")");
         }
+    } else if (con_word(&p, "lcdb")) {                  /* lcdb N: the LCD's SPI clock, 60 / (N + 1) MHz (1 = 30 MHz at boot on the FM-1); not kept */
+        if (con_num(&p, &a) && a >= 1 && a <= 4) { lcd_sync(); fm1_lcd_baud((uint32_t)a); band_valid = 0; con_ok(); }
+        else con_err("lcdb 1..4");
+    } else if (con_word(&p, "scopes")) {                /* scopes N: HOME tiles retaken per frame */
+        if (con_num(&p, &a) && a >= 1 && a <= K_TRACKS) { ui_scope_tiles = (int)a; con_ok(); }
+        else con_err("scopes 1..tracks");
     } else if (con_word(&p, "gamma")) {                 /* gamma N: the colour mode (fm1_main.c lcd_gamma) */
         if (!con_num(&p, &a) || a < 0 || a > 4) {
             con_err("gamma 0..4");

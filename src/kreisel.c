@@ -62,7 +62,7 @@ int k_page_folded(const KApp *a, KPage p) {
 static int all_count(const KApp *a);
 static int group_count(const KApp *a, int g);
 int k_menu_count(const KApp *a) {
-    if (a->menu_group == K_GROUP_PATTERN) return k_is_drum_sel(a) ? 2 : 3;   /* a drum track has no piano roll and no separate step view */
+    if (a->menu_group == K_GROUP_PATTERN) return (k_is_drum_sel(a) ? 2 : 3) + 1;   /* a drum track has no piano roll and no separate step view; the Tracker view is the last */
     if (a->menu_group == K_GROUP_ALL) return all_count(a) + ((a->lay & K_LAY_MENU_TRACKER) != 0);
     return group_count(a, a->menu_group);
 }
@@ -101,12 +101,14 @@ static KPage group_page(const KApp *a, int g, int i) {
     }
     return K_PAGE_HOME;
 }
-static int group_has(const KApp *a, int g, KPage p) { int i; for (i = 0; i < group_sizes[g]; i++) if (group_page(a, g, i) == p) return 1; return 0; }
-int k_menu_tracker(const KApp *a, int i) { return a->menu_group == K_GROUP_ALL && (a->lay & K_LAY_MENU_TRACKER) && i == all_count(a); }
+int k_menu_tracker(const KApp *a, int i) {
+    if (a->menu_group == K_GROUP_PATTERN) return i == (k_is_drum_sel(a) ? 2 : 3);   /* SEQ's picker: its last cell */
+    return a->menu_group == K_GROUP_ALL && (a->lay & K_LAY_MENU_TRACKER) && i == all_count(a);
+}
 KPage k_menu_page(const KApp *a, int i) { return k_menu_tracker(a, i) ? (k_is_drum(a, a->track) ? K_PAGE_DRUM : K_PAGE_STEP) : group_page(a, a->menu_group, clamp(i, 0, k_menu_count(a)-1)); }
 /* a cell of the list of pages opened: its page, and for the Tracker cell the table view of that page (rows_view) */
 void k_open_tracker(KApp *a) { k_open_page(a, k_is_drum(a, a->track) ? K_PAGE_DRUM : K_PAGE_STEP); a->rows_view = 1; }
-static void menu_goto(KApp *a, int i) { if (k_menu_tracker(a, i)) k_open_tracker(a); else k_open_page(a, k_menu_page(a, i)); }
+static void menu_goto(KApp *a, int i) { if (k_menu_tracker(a, i)) k_open_tracker(a); else { if (a->menu_group == K_GROUP_PATTERN) a->rows_view = 0; k_open_page(a, k_menu_page(a, i)); } }   /* (SEQ's picker: a page, not the tracker view) */
 /* ---- the piano roll's notes (KApp.roll): a pool for the track's four patterns; steps[t][p] follows them ---- */
 static void roll_bits(KApp *a, int t, int p) {
     int i; uint16_t b = 0;
@@ -1070,11 +1072,11 @@ static void mixer_row(KApp *a,int dir) {
 /* a page key pressed again on its own page turns to the group's next page (ENV: ENV 1, ENV 2), round to the first; the tabs
  * beside the preset are those pages (k_page_tabs). (A page's rows are all on its screen: SELECT picks them, not this key.) Where
  * the group has one page, or the page is not the key's, the key opens the group's first page, as ever. */
-static int flip_pages(const KApp *a,int g,KPage *list) {   /* the group's synth pages, each once, in order */
+static int flip_pages(const KApp *a,int g,KPage *list,int every) {   /* the group's synth pages, each once, in order (every: the key's turns, any page of the group: VOICE, LFO 2, MOD, SCL, CHORD too; the tabs: the synth's) */
     int j,k,n=0;
     for(j=0;j<group_sizes[g];j++){
         KPage q=group_page(a,g,j);
-        if(q!=K_PAGE_SOUND&&q!=K_PAGE_EDIT&&q!=K_PAGE_ENV1&&q!=K_PAGE_ENV2&&q!=K_PAGE_LFO&&q!=K_PAGE_ARP&&q!=K_PAGE_SCL&&q!=K_PAGE_FX&&
+        if(!every&&q!=K_PAGE_SOUND&&q!=K_PAGE_EDIT&&q!=K_PAGE_ENV1&&q!=K_PAGE_ENV2&&q!=K_PAGE_LFO&&q!=K_PAGE_ARP&&q!=K_PAGE_SCL&&q!=K_PAGE_FX&&
            q!=K_PAGE_MIXER&&q!=K_PAGE_BUS1&&q!=K_PAGE_BUS2&&q!=K_PAGE_SONG)return 0;
         if(k_page_unused(a,q)||k_page_hidden(a,q))continue;
         if(q==K_PAGE_ENV2&&((a->lay&K_LAY_ENV_PAIR)||phase_envelopes(a)||drum_kit(a)))continue;   /* (ENV 2 is on ENV 1's page there) */
@@ -1083,9 +1085,9 @@ static int flip_pages(const KApp *a,int g,KPage *list) {   /* the group's synth 
     }
     return n;
 }
-static int flip_at(const KApp *a,int g,KPage *list,int *n) {   /* the page in hand's place among them, or -1 */
+static int flip_at(const KApp *a,int g,KPage *list,int *n,int every) {   /* the page in hand's place among them, or -1 */
     int j;
-    *n=flip_pages(a,g,list);
+    *n=flip_pages(a,g,list,every);
     for(j=0;j<*n&&list[j]!=a->page;j++){}
     return j<*n?j:-1;
 }
@@ -1093,12 +1095,12 @@ int k_page_tabs(const KApp *a,int *at) {   /* the tabs beside the preset (0: non
     KPage list[8];
     int g,n,j;
     *at=0;
-    for(g=0;g<K_GROUP_ALL;g++)if((j=flip_at(a,g,list,&n))>=0){*at=j;return n>1?n:0;}
+    for(g=0;g<K_GROUP_ALL;g++)if((j=flip_at(a,g,list,&n,0))>=0){*at=j;return n>1?n:0;}
     return 0;
 }
 static int flip_page(KApp *a,int g) {
     KPage list[8];
-    int n,j=flip_at(a,g,list,&n);
+    int n,j=flip_at(a,g,list,&n,1);
     if(j<0||n<2)return 0;
     k_open_page(a,list[(j+1)%n]);
     return 1;
@@ -1215,6 +1217,7 @@ static void open_menu(KApp *a,KPageGroup group,int by_hold) {
     int i;
     for(i=0;i<group_sizes[group];i++)
         if(group_page(a,group,i)==a->page){a->menu_selected=i;break;}
+    if(group==K_GROUP_PATTERN&&a->rows_view)a->menu_selected=k_menu_count(a)-1;   /* (the tracker view in hand: its cell) */
     /* In paired mode ENV1 and ENV2 map to one displayed page. The current
      * window tells us which half was active, both in ENV's group menu and
      * the global PAGES menu (which also contains both entries). */
@@ -1224,6 +1227,18 @@ static void open_menu(KApp *a,KPageGroup group,int by_hold) {
             if (group_page(a,group,i)==K_PAGE_ENV2) {a->menu_selected=i;break;}
     }
 }
+/* a page key held opens its group's pages as a list (the page picker; SELECT picks, its release goes there) where the group has more
+ * than one page of its own: not SEL (SYNTH alone), not FX (Live FX's keys), not the list of all pages */
+static int picker_ok(const KApp *a,int g){
+    int i,n;
+    if(g<0||g>=K_GROUP_ALL||g==K_GROUP_FX)return 0;
+    if(g==K_GROUP_PATTERN)return 1;
+    n=group_count(a,g);
+    for(i=1;i<n;i++)if(group_page(a,g,i)!=group_page(a,g,0))return 1;
+    return 0;
+}
+/* the page key held in hand: its picker raised (by the hold's time or SELECT), nothing chosen yet */
+static void picker_open(KApp *a){open_menu(a,(KPageGroup)a->group_held,1);}
 /* the page switcher's Config (the settings): one more place for the cursor, after the pages (a keyboard could not
  * reach it) */
 static int menu_config(const KApp *a) { return a->menu_group==K_GROUP_ALL&&K_SETTINGS>0; }
@@ -1374,8 +1389,7 @@ static void value_delta(KApp *a,int delta,uint32_t ms) {
         a->track=n.index;add_param(a,K_PAGE_MIXER,0,delta);a->track=t;
     }
 }
-#define K_TOOLS_HOLD_MS 500u   /* SEQ held this long: its tools (as HOME held: the settings) */
-static void held_tools(KApp *a,int g,uint32_t ms);
+#define K_TOOLS_HOLD_MS 500u   /* a page key held this long: its picker (as HOME held: the settings) */
 static void rec_flush(KApp *a);
 static int dialog_up(const KApp *a){return a->menu_open||a->save_open||a->name_open||a->tools_open||a->save_ask||a->set_ask||PLUGS_ASKS(a);}   /* (SAVE yes, HOME no) */
 void k_tick(KApp *a,uint32_t time_ms) {
@@ -1433,19 +1447,12 @@ void k_tick(KApp *a,uint32_t time_ms) {
         a->set_try_ms=time_ms;
         if(k_settings_save(a)==0)a->set_pending=0;   /* (a failed write is tried again, every 2 s) */
     }
-    if(a->home_held && !a->home_fired && dialog_up(a))a->home_since=time_ms;   /* (a dialog up: HOME held is its cancel, on the release; never the settings) */
-    if(a->home_held && !a->home_fired && (uint32_t)(time_ms-a->home_since)>=K_HOME_SETTINGS_MS){   /* HOME held: the settings (their release does nothing) */
-        a->home_fired=2;   /* (2: the hold opened them; SELECT, a knob, REC, PLAY or PRESETS while HOME is still held closes them again) */
-        if(K_SETTINGS>0){a->settings_open=1;a->settings_sel=k_setting_first(a);PLUGS_SHUT(a);a->menu_open=0;a->save_open=0;a->save_ask=0;a->set_ask=0;}
-    }
-    /* a page key held + SELECT opens its tools (k_dispatch). SEQ held alone a while opens them too (
-     *); its release then leaves them open, as after SELECT. The other page keys held
-     * alone still do nothing (GLO held is mute and solo's modifier) */
-    if(a->group_held==K_GROUP_PATTERN && !a->group_combo && !a->tools_open && !a->menu_open && !a->settings_open && !a->save_open &&
-       !a->save_ask && !a->name_open && (uint32_t)(time_ms-a->held_since_ms)>=K_TOOLS_HOLD_MS){
-        a->group_combo=1;   /* (its release: no page turn) */
-        held_tools(a,K_GROUP_PATTERN,time_ms);
-    }
+    if(a->home_held && !a->home_fired && dialog_up(a))a->home_since=time_ms;   /* (a dialog up: HOME held is its cancel, on the release, however long) */
+    /* a page key held a while opens its group's pages (the picker), SELECT turning it does at once (k_dispatch); its release goes to the
+     * one picked, or stays where it is if nothing was turned. GLO held alone is the strip of scenes and mutes, FX held Live FX's keys */
+    if(a->group_held>=0 && a->group_held!=K_GROUP_GLO && !a->group_combo && !a->tools_open && !a->menu_open && !a->settings_open && !a->save_open &&
+       !a->save_ask && !a->name_open && picker_ok(a,a->group_held) && (uint32_t)(time_ms-a->held_since_ms)>=K_TOOLS_HOLD_MS)
+        picker_open(a);
 }
 /* a key of the bed. A drum track, on every page: a black key picks its lane and plays it, a white key switches a step of that lane. STEP: a white key switches a step. ROLL, after Felucca's step
  * entry: with the track armed (REC) and stopped, the keys pressed together write the step in hand and the cursor moves on when
@@ -1742,24 +1749,6 @@ void k_tools_value(KApp *a,int which,int v){   /* (a desktop's slider) */
     if(k_tool_set(a,t,which,v))tools_try_it(a);
 }
 static int tools_dispatch(KApp *a,KAction e);
-/* a page key held + SELECT: that key's page (the one in hand if it is of the family, else SEQ's view or the
- * family's first) and its tools' list; its release then leaves the list open, nothing done: K1..K4 try, SAVE does, HOME lets go */
-static KPage held_page(const KApp *a,int g){
-    return group_has(a,g,a->page)?a->page:g==K_GROUP_GLO&&(a->page==K_PAGE_MIXER||a->page==K_PAGE_HOME)?K_PAGE_MIXER:group_page(a,g,0);   /* (the mixer:
-                                                 * HOME's, whose held SELECT turns the track: GLO held + SELECT there opens its tools) */
-}
-int k_held_tools_page(const KApp *a){
-    KTool t[1];
-    KPage q;
-    if(a->group_held<0||a->group_held>=K_GROUP_COUNT||a->group_held==K_GROUP_GLO||a->group_held==K_GROUP_PATTERN||a->group_held==K_GROUP_ALL)return -1;
-    q=held_page(a,a->group_held);
-    return k_tools_of(a,q,t,1)?(int)q:-1;
-}
-static void held_tools(KApp *a,int g,uint32_t ms){
-    const KPage q=held_page(a,g);
-    if(q!=a->page)k_open_page(a,q);
-    if(k_tools_page(a)){KAction t={K_ACT_TOOLS,0,0,ms};tools_dispatch(a,t);a->group_held=g;}   /* (still held: its release is a modifier's) */
-}
 /* a step held (k_hold): the knobs, SELECT and ALGORITHM work on it alone; a cursor's OK held (hold_grab): up / down the card in hand,
  * the value keys turn it, Del takes its lock off, the octave keys nudge, left / right where it is copied when OK is let go. 1 taken */
 static int hold_dispatch(KApp *a,KAction e){
@@ -1767,7 +1756,7 @@ static int hold_dispatch(KApp *a,KAction e){
     switch(e.type){
         case K_ACT_PARAM_DELTA:
             if(!e.b||e.a<0||e.a>=cards)return 1;
-            if(a->home_held){if(a->home_fired==2)a->settings_open=0;a->home_fired=1;k_hold_reset(a,e.a);}   /* HOME + K: its lock off */
+            if(a->home_held){a->home_fired=1;k_hold_reset(a,e.a);}   /* HOME + K: its lock off */
             else k_hold_turn(a,e.a,a->turn_steps?a->turn_steps:e.b);
             a->hold_row=(int8_t)e.a;
             return 1;
@@ -1893,34 +1882,43 @@ static void dispatch(KApp *a,KAction e) {
     }
     if(e.type==K_ACT_HOME_DOWN){a->home_held=1;a->home_fired=0;a->home_since=e.time_ms;return;}
     if(e.type==K_ACT_HOME_UP){
-        int was=a->home_held&&!a->home_fired;
+        int was=a->home_held&&!a->home_fired&&(uint32_t)(e.time_ms-a->home_since)<K_HOME_TAP_MS;
         a->home_held=0;a->home_fired=0;
-        if(!was)return;   /* the hold opened the settings: the release does nothing */
+        if(!was)return;   /* a combo, or held to read its strip: the release does nothing */
         e.type=K_ACT_BACK;   /* a short press: HOME */
     }
     if(a->home_held && !a->home_fired && e.type!=K_ACT_PARAM_SET && e.type!=K_ACT_PAGE_GROUP_UP && e.type!=K_ACT_SETTINGS &&
        !((e.type==K_ACT_KEY||e.type==K_ACT_STEP_HOLD||e.type==K_ACT_GRAB)&&!(e.type==K_ACT_GRAB?e.a:e.b)) &&
        !((e.type==K_ACT_PARAM_DELTA||e.type==K_ACT_MASTER_DELTA||e.type==K_ACT_SOUND_DELTA||e.type==K_ACT_TYPE_DELTA||e.type==K_ACT_SELECT_DELTA||
           e.type==K_ACT_OCTAVE_DELTA)&&!e.a&&!e.b))
-        a->home_fired=1;   /* HOME held + any other control (2026-11-22, controls review F1): a combo, not the settings later nor HOME on the
-                            * release (before, ALGORITHM, a key, SAVE, a page key, the volume or a knob on SONG did their own and the
-                            * settings opened anyway at 500 ms). (Releases, the link's copies: not a press) */
+        a->home_fired=1;   /* HOME held + any other control (2026-11-22, controls review F1): a combo, not HOME on the release.
+                            * (Releases, the link's copies: not a press) */
+    if(a->home_held && e.type==K_ACT_PAGE_GROUP_DOWN && e.a==K_GROUP_GLO){   /* HOME held + GLO: the settings (again: shut); GLO is not
+                                                 * held by it, so its release and HOME's do nothing */
+        if(!dialog_up(a))k_dispatch(a,(KAction){K_ACT_SETTINGS,0,0,e.time_ms});
+        return;
+    }
+    if(a->home_held && e.type==K_ACT_SAVE && !dialog_up(a)){   /* HOME held + SAVE: the page's tools (the pages without any: nothing); HOME's
+                                                 * release then does nothing, the list stays open */
+        a->home_fired=1;
+        k_dispatch(a,(KAction){K_ACT_TOOLS,0,0,e.time_ms});
+        return;
+    }
     if(a->home_held && (e.type==K_ACT_REC||e.type==K_ACT_SOUND_DELTA||e.type==K_ACT_OCTAVE_DELTA)){   /* HOME held: REC undoes the last tool
                                                  * (again: redoes), PRESETS turns the octave, as OCT does everywhere (2026-11-22) */
-        if(a->home_fired==2)a->settings_open=0;   /* (held a while first: the settings it opened give way) */
         a->home_fired=1;
         if(e.type==K_ACT_REC){if(k_hist_undo(a))k_balloon_show(&a->balloon,K_BALLOON_UNDO,e.time_ms);}   /* (D7: a step back a press) */
         else if((e.type==K_ACT_SOUND_DELTA||e.type==K_ACT_OCTAVE_DELTA)&&e.a){a->octave=clamp(a->octave+(e.a>0?1:-1),-3,3);k_balloon_show(&a->balloon,K_BALLOON_OCTAVE,e.time_ms);}
         return;
     }
     if(a->home_held && e.type==K_ACT_PLAY){   /* HOME held + PLAY: from where it stopped (stopped; playing: a stop as PLAY's), MIDI Continue */
-        if(a->home_fired==2)a->settings_open=0;   /* (held a while first: the settings it opened give way) */
         a->home_fired=1;
         cont=!a->playing;
     }
-    if(e.type==K_ACT_PLAY && a->group_held==K_GROUP_PATTERN && !a->menu_open && !a->settings_open && !a->save_open && !a->save_ask && !a->name_open){
-        /* SEQ held + PLAY tapped: the tempo from the taps (2026-11-21; the transport left as it is; the tools the hold opened give way) */
+    if(e.type==K_ACT_PLAY && a->group_held==K_GROUP_PATTERN && (!a->menu_open||a->menu_is_hold) && !a->settings_open && !a->save_open && !a->save_ask && !a->name_open){
+        /* SEQ held + PLAY tapped: the tempo from the taps (2026-11-21; the transport left as it is; the picker the hold raised gives way) */
         if(a->tools_open)tools_close(a,0);
+        a->menu_open=0;a->menu_is_hold=0;
         a->group_combo=1;
         k_tap_tempo(a,e.time_ms);
         k_balloon_show(&a->balloon,K_BALLOON_TEMPO,e.time_ms);
@@ -1928,9 +1926,8 @@ static void dispatch(KApp *a,KAction e) {
     }
     if(a->hold_step>=0 && hold_ok(a) && hold_dispatch(a,e))return;   /* a step held: the knobs on it alone (kreisel_step.c) */
     if(a->home_held && e.type==K_ACT_PARAM_DELTA && e.b && a->page!=K_PAGE_SONG && !a->tools_open && !a->menu_open && !a->save_open &&
-       !a->save_ask && !a->name_open && (!a->settings_open || a->home_fired==2)){   /* HOME held + K1..K4: that value back at its default
-                                                 * (2026-11-21; as SELECT, the settings the hold opened give way), its card shown as a turn's */
-        if(a->home_fired==2)a->settings_open=0;
+       !a->save_ask && !a->name_open && !a->settings_open){   /* HOME held + K1..K4: that value back at its default (2026-11-21), its
+                                                 * card shown as a turn's */
         a->home_fired=1;
         if(e.a>=0 && e.a<k_params_visible(a) && !k_page_unused(a,a->page)){
             int i,p=a->win+e.a,j=p;
@@ -1942,17 +1939,20 @@ static void dispatch(KApp *a,KAction e) {
         }
         return;
     }
-    if(e.type==K_ACT_SELECT_DELTA){   /* SELECT: with HOME held the track (and HOME's release does nothing), with a page key held its tools,
-                                                 * else the cursor, a detent a step */
+    if(e.type==K_ACT_SELECT_DELTA){   /* SELECT: with HOME held the track (and HOME's release does nothing), with a page key held the picker of
+                                                 * its group's pages (the first detent raises it, its release goes to the one picked), else the cursor,
+                                                 * a detent a step */
         int n;
-        if(a->group_held>=0 && !a->home_held && !a->menu_open && !a->settings_open && !a->save_open && !a->save_ask && !a->name_open){
-            a->group_combo=1;   /* (its release: no page turn) */
-            if(!a->tools_open){held_tools(a,a->group_held,e.time_ms);return;}   /* (the first detent opens the list at the row last used) */
-            for(n=e.a;n;n+=n>0?-1:1)k_dispatch(a,(KAction){n>0?K_ACT_FOCUS_NEXT:K_ACT_FOCUS_PREV,0,0,e.time_ms});
+        if(a->group_held>=0 && !a->home_held && !a->settings_open && !a->save_open && !a->save_ask && !a->name_open && !a->tools_open && (!a->menu_open||a->menu_is_hold)){
+            if(!a->menu_open){
+                if(!picker_ok(a,a->group_held)){a->group_combo=1;return;}   /* (SEL, FX: one page, nothing to pick) */
+                picker_open(a);
+            }
+            for(n=e.a;n;n+=n>0?-1:1)menu_step(a,n>0?1:-1);
             return;
         }
-        if(a->home_held){if(a->home_fired==2)a->settings_open=0;a->home_fired=1;e.type=K_ACT_TRACK_DELTA;}
-        else if((a->page==K_PAGE_MIXER||a->page==K_PAGE_HOME) && !a->save_open && !a->menu_open && !a->settings_open && !a->save_ask){   /* the mixer: the strip; HOME: the
+        if(a->home_held){a->home_fired=1;e.type=K_ACT_TRACK_DELTA;}
+        else if((a->page==K_PAGE_MIXER||a->page==K_PAGE_HOME) && !a->save_open && !a->menu_open && !a->settings_open && !a->save_ask && !a->tools_open){   /* the mixer: the strip; HOME: the
                                                  * track (its macros on the knobs): a cursor, stopping at the first and the last (no wrap) */
             e.a=clamp(a->track+e.a,0,K_TRACKS-1)-a->track;
             if(!e.a)return;
@@ -2005,12 +2005,16 @@ static void dispatch(KApp *a,KAction e) {
         if(e.a==K_GROUP_FX)k_live_fx_up(a);   /* FX let go: the effects held stop (the locked play on) */
         if(a->group_held!=e.a)return;
         group=(KPageGroup)e.a;a->group_held=-1;
+        if(a->menu_open && a->menu_is_hold){   /* the picker: let go, the page it is on opens (nothing turned, or a modifier used: it shuts, the page stays) */
+            const int go=a->menu_changed&&!a->group_combo;
+            a->group_combo=0;
+            if(go)menu_goto(a,a->menu_selected);
+            a->menu_open=0;a->menu_is_hold=0;
+            return;
+        }
         if(a->group_combo){a->group_combo=0;return;}   /* GLO was a modifier: stay */
         if((uint32_t)(e.time_ms-a->held_since_ms)>=500u && !a->menu_open)return;   /* held a while and let go: nothing */
-        if(a->menu_open && a->menu_is_hold){
-            if(a->menu_changed)menu_goto(a,a->menu_selected);
-            else {a->menu_open=0;a->menu_is_hold=0;}
-        }else if(group==K_GROUP_PATTERN&&(a->page==K_PAGE_ROLL||a->page==K_PAGE_STEP||a->page==K_PAGE_DRUM||a->page==K_PAGE_MOTION)){
+        if(group==K_GROUP_PATTERN&&(a->page==K_PAGE_ROLL||a->page==K_PAGE_STEP||a->page==K_PAGE_DRUM||a->page==K_PAGE_MOTION)){
             /* SEQ again: ROLL, STEP, MOTION, the tracker, ROLL again. A drum track: DRUM, MOTION, the tracker, DRUM. */
             if(a->rows_view){a->rows_view=0;k_open_page(a,group_page(a,group,0));}
             else if(a->page==K_PAGE_MOTION)a->rows_view=1;
@@ -2039,9 +2043,10 @@ static void dispatch(KApp *a,KAction e) {
             else if(e.a<20)k_mute_toggle(a,e.a-16);else k_solo_toggle(a,e.a-20);
             a->group_combo=1;return;
         }
-        if(e.b && a->group_held==K_GROUP_PATTERN && k_is_drum(a,a->track) && e.a>=K_STEPS && e.a-K_STEPS<K_LANES && !a->menu_open){
-            /* SEQ held + a black key on a drum track: that lane muted / back (2026-11-21; as GLO + a black key mutes a track) */
+        if(e.b && a->group_held==K_GROUP_PATTERN && k_is_drum(a,a->track) && e.a>=K_STEPS && e.a-K_STEPS<K_LANES && (!a->menu_open||a->menu_is_hold)){
+            /* SEQ held + a black key on a drum track: that lane muted / back (2026-11-21; as GLO + a black key mutes a track; the picker the hold raised gives way) */
             if(a->tools_open)tools_close(a,0);
+            a->menu_open=0;a->menu_is_hold=0;
             a->lane_mute[a->track]^=(uint8_t)(1u<<(e.a-K_STEPS));
             a->group_combo=1;return;
         }
@@ -2189,17 +2194,17 @@ static void dispatch(KApp *a,KAction e) {
         else if(e.type==K_ACT_FOCUS_PREV||e.type==K_ACT_LEFT||e.type==K_ACT_UP)sel=sel>0?sel-1:n;
         else if(e.type==K_ACT_ACCEPT){
             if(sel==n){int lane=0,k=0,at=(pat<<4)|(a->step>=0?a->step&15:a->cur[t]&15);if(k_motion_target(a,t,0,&lane,&k))k_motion_set(a,t,at,lane,k,k_motion_base(a,t,lane,k));}
-            else if(row[sel].lock)k_lock_clear(a,t,row[sel].at,row[sel].lane,row[sel].k);
+            else if(row[sel].mode==K_AUTO_LOCK)k_lock_clear(a,t,row[sel].at,row[sel].lane,row[sel].k);
             else k_motion_del(a,row[sel].idx);
         }else if(e.type==K_ACT_PARAM_DELTA&&e.b){
             const int d=a->turn_steps?a->turn_steps:e.b;
             if(e.a==3)a->motion_on^=(uint8_t)(1u<<t);
-            else if(sel<n&&!row[sel].lock){
+            else if(sel<n&&row[sel].mode!=K_AUTO_LOCK){
                 KMotion *m=&a->motion[row[sel].idx];
                 if(e.a==0){int st=clamp((m->at&15)+(d>0?1:-1),0,K_STEPS-1),dup;m->at=(uint8_t)((m->at&0xF0)|st);a->motion_gen++;dup=k_motion_find(a,t,m->at,m->lane,m->k);if(dup>=0&&dup!=row[sel].idx)k_motion_del(a,dup);}
-                else if(e.a==1){int lane=m->lane,k=m->k,ni,nt=k_motion_targets(a,t),dup;for(ni=0;ni<nt;ni++){int ln,kk;if(k_motion_target(a,t,ni,&ln,&kk)&&kk==k&&ln==m->lane)break;}ni=clamp(ni+(d>0?1:-1),0,nt-1);if(k_motion_target(a,t,ni,&lane,&k)){m->k=(uint8_t)k;m->lane=(uint8_t)lane;a->motion_gen++;dup=k_motion_find(a,t,m->at,m->lane,m->k);if(dup>=0&&dup!=row[sel].idx)k_motion_del(a,dup);}}
+                else if(e.a==1){int lane=m->lane,k=m->k,ni,nt=k_motion_targets(a,t),dup;for(ni=0;ni<nt;ni++){int ln,kk;if(k_motion_target(a,t,ni,&ln,&kk)&&kk==k&&ln==(m->lane&(K_LANES-1)))break;}ni=clamp(ni+(d>0?1:-1),0,nt-1);if(k_motion_target(a,t,ni,&lane,&k)){m->k=(uint8_t)k;m->lane=(uint8_t)(lane|(m->lane&K_MOTION_SMOOTH));a->motion_gen++;dup=k_motion_find(a,t,m->at,m->lane,m->k);if(dup>=0&&dup!=row[sel].idx)k_motion_del(a,dup);}}
                 else if(e.a==2)k_motion_set(a,t,m->at,m->lane,m->k,m->v+d);
-            }else if(sel<n&&row[sel].lock&&e.a==2)k_lock_set(a,t,row[sel].at,row[sel].lane,row[sel].k,row[sel].v+d);
+            }else if(sel<n&&row[sel].mode==K_AUTO_LOCK&&e.a==2)k_lock_set(a,t,row[sel].at,row[sel].lane,row[sel].k,row[sel].v+d);
             else if(sel==n&&(e.a==0||e.a==2)){int lane=0,k=0,at=(pat<<4)|(a->cur[t]&15);if(k_motion_target(a,t,0,&lane,&k))k_motion_set(a,t,at,lane,k,k_motion_base(a,t,lane,k));}
         }
         a->motion_sel=(int8_t)sel;

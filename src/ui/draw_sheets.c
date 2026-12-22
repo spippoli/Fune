@@ -534,13 +534,14 @@ static void page_tiles(KApp *a)
 void page_menu(KApp *a)
 {
     int ix = whole.x + PAD, iy = whole.y + PAD, iw = whole.w - 2 * PAD, ih = whole.h - 2 * PAD;
-    int i, n = k_menu_count(a), top = iy + g_text_h(GF_S) + 8, rh = (iy + ih - top - n * 2) / (n + (a->menu_group == K_GROUP_ALL && K_SETTINGS > 0));   /* (Config: one row more) */
+    const int hint = a->menu_is_hold ? g_text_h(GF_S) + 6 : 0;   /* (the page picker: what the hold does, a line at the foot) */
+    int i, n = k_menu_count(a), top = iy + g_text_h(GF_S) + 8, rh = (iy + ih - hint - top - n * 2) / (n + (a->menu_group == K_GROUP_ALL && K_SETTINGS > 0));   /* (Config: one row more) */
     if ((prof->input & K_IN_TOUCH) || rh < 18) { page_tiles(a); return; }   /* (a short screen, the Zero's: the rows would overlap: tiles) */
     a->menu_cols = 1;
     flat_box(whole);
     if (rh > 26) rh = 26;
-    g_text(&cv, ix + 8, iy + 2, GF_S,
-           a->menu_is_hold ? "HOLD, TURN, RELEASE" : ui_group_name(a, a->menu_group), th.mid);
+    g_text(&cv, ix + 8, iy + 2, GF_S, ui_group_name(a, a->menu_group), th.mid);
+    if (hint) g_text(&cv, ix + 8, iy + ih - g_text_h(GF_S) - 2, GF_S, "SELECT picks, let go: open", th.mid);
     menu_rows_n = n;
     if (a->menu_group == K_GROUP_ALL && K_SETTINGS > 0 && n < (int)(sizeof menu_rows / sizeof menu_rows[0])) {   /* Config: a row after the pages */
         const KRect r = {ix, top + n * (rh + 2), iw, rh};

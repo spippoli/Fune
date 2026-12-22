@@ -232,16 +232,21 @@ int main(void) {
         k_dispatch(&g, (KAction){K_ACT_TRACK_DELTA, 1, 0, 0});
         assert(g.track == 1 && g.focus[g.focused].kind == K_NODE_SCENE && k_chain_entry(&g) == 1);
     }
-    {   /* SEQ held + SELECT (the FM-1's way in): from HOME onto the SEQ page with the tools open, its release then
-         * does nothing; HOME closes. Held alone a while: the same, with no SELECT */
+    {   /* SEQ held (the FM-1's way in): a while, or SELECT at once, raises its picker; HOME shuts it, the page stays; the tools are HOME held + SAVE */
         KApp c; k_init(&c); k_open_page(&c, K_PAGE_HOME);
         k_dispatch(&c, (KAction){K_ACT_PAGE_GROUP_DOWN, K_GROUP_PATTERN, 0, 100});
         k_tick(&c, 400); assert(!c.tools_open && !c.menu_open && c.page == K_PAGE_HOME);
-        k_tick(&c, 900); assert(c.tools_open && !c.menu_open && c.page == K_PAGE_ROLL);
-        { const int r = c.tools_sel; k_dispatch(&c, (KAction){K_ACT_SELECT_DELTA, 1, 0, 950});
-          assert(c.tools_open && c.page == K_PAGE_ROLL && !c.menu_open && c.tools_sel == (r + 1) % k_tools_count(&c)); }
-        k_dispatch(&c, (KAction){K_ACT_PAGE_GROUP_UP, K_GROUP_PATTERN, 0, 500}); assert(c.tools_open && c.page == K_PAGE_ROLL);
-        k_dispatch(&c, (KAction){K_ACT_HOME_DOWN, 0, 0, 600}); k_dispatch(&c, (KAction){K_ACT_HOME_UP, 0, 0, 650});
+        k_tick(&c, 900); assert(!c.tools_open && c.menu_open && c.menu_is_hold && c.page == K_PAGE_HOME);
+        k_dispatch(&c, (KAction){K_ACT_HOME_DOWN, 0, 0, 920}); k_dispatch(&c, (KAction){K_ACT_HOME_UP, 0, 0, 930});
+        assert(!c.menu_open && !c.menu_is_hold && c.page == K_PAGE_HOME && c.group_held == -1);   /* HOME: shut, nothing opened */
+        k_dispatch(&c, (KAction){K_ACT_PAGE_GROUP_UP, K_GROUP_PATTERN, 0, 940}); assert(c.page == K_PAGE_HOME && !c.menu_open);
+        k_dispatch(&c, (KAction){K_ACT_PAGE_GROUP_DOWN, K_GROUP_PATTERN, 0, 1000}); k_dispatch(&c, (KAction){K_ACT_SELECT_DELTA, 1, 0, 1010});
+        assert(c.menu_open && c.menu_selected == 1);   /* (SELECT: at once; HOME is none of SEQ's: from the first, ROLL) */
+        k_dispatch(&c, (KAction){K_ACT_PAGE_GROUP_UP, K_GROUP_PATTERN, 0, 1020}); assert(!c.menu_open && c.page == K_PAGE_STEP);
+        k_open_page(&c, K_PAGE_ROLL);
+        k_dispatch(&c, (KAction){K_ACT_HOME_DOWN, 0, 0, 1100}); k_dispatch(&c, (KAction){K_ACT_SAVE, 0, 0, 1110}); k_dispatch(&c, (KAction){K_ACT_HOME_UP, 0, 0, 1120});
+        assert(c.tools_open && c.page == K_PAGE_ROLL);
+        k_dispatch(&c, (KAction){K_ACT_HOME_DOWN, 0, 0, 1200}); k_dispatch(&c, (KAction){K_ACT_HOME_UP, 0, 0, 1210});
         assert(!c.tools_open && c.page == K_PAGE_ROLL);
         k_dispatch(&c, (KAction){K_ACT_PAGE_GROUP_DOWN, K_GROUP_PATTERN, 0, 700});   /* a short SEQ: its next page, as before */
         k_dispatch(&c, (KAction){K_ACT_PAGE_GROUP_UP, K_GROUP_PATTERN, 0, 750}); assert(!c.tools_open && c.page == K_PAGE_STEP);
@@ -309,13 +314,14 @@ int main(void) {
         assert(k_seq_tool(&m, K_TOOL_FX_INIT, 0, 0) && m.params[0][K_PAGE_FX][0] == 0 && m.params[0][K_PAGE_FX][4] == 3);
         m.track = 1; assert(k_seq_tool(&m, K_TOOL_FX_PASTE, 0, 0) && m.params[1][K_PAGE_FX][0] == 5 && m.params[1][K_PAGE_FX][4] == 3);
     }
-    {   /* the FM-1: a page key held + SELECT: its page's tools (GLO on MIXER, SYNTH anywhere, FX); GLO from HOME: MIXER's */
+    {   /* the FM-1: HOME held + SAVE: the page's tools (MIXER, SYNTH, FX); HOME's release leaves them open */
         KApp h; k_init(&h); k_open_page(&h, K_PAGE_MIXER);
-        k_dispatch(&h, (KAction){K_ACT_PAGE_GROUP_DOWN, K_GROUP_GLO, 0, 100}); k_dispatch(&h, (KAction){K_ACT_SELECT_DELTA, 1, 0, 150});
+        k_dispatch(&h, (KAction){K_ACT_HOME_DOWN, 0, 0, 100}); k_dispatch(&h, (KAction){K_ACT_SAVE, 0, 0, 150});
         assert(h.tools_open && h.page == K_PAGE_MIXER && !h.menu_open && k_tools_item(&h, 0) == K_TOOL_MX_UNMUTE);
-        k_dispatch(&h, (KAction){K_ACT_PAGE_GROUP_UP, K_GROUP_GLO, 0, 500}); assert(h.tools_open && h.page == K_PAGE_MIXER);
+        k_dispatch(&h, (KAction){K_ACT_HOME_UP, 0, 0, 500}); assert(h.tools_open && h.page == K_PAGE_MIXER);
         k_dispatch(&h, (KAction){K_ACT_BACK, 0, 0, 510}); assert(!h.tools_open);
-        k_dispatch(&h, (KAction){K_ACT_PAGE_GROUP_DOWN, K_GROUP_SOUND, 0, 600}); k_dispatch(&h, (KAction){K_ACT_SELECT_DELTA, 1, 0, 650});
+        k_open_page(&h, K_PAGE_SOUND);
+        k_dispatch(&h, (KAction){K_ACT_HOME_DOWN, 0, 0, 600}); k_dispatch(&h, (KAction){K_ACT_SAVE, 0, 0, 650}); k_dispatch(&h, (KAction){K_ACT_HOME_UP, 0, 0, 660});
         assert(h.tools_open && h.page == K_PAGE_SOUND && k_tools_item(&h, 0) == K_TOOL_SN_RANDOM);
         {   int v0[K_ENGINE_PARAMS], diff = 0; const KEngine *en = k_engine_at(h.sound[h.track]);
             for (i = 0; i < en->nparams; i++) v0[i] = k_param_get(&h, K_PAGE_SOUND, i);
@@ -323,16 +329,15 @@ int main(void) {
             for (i = 0; i < en->nparams; i++) diff += k_param_get(&h, K_PAGE_SOUND, i) != v0[i];
             assert(diff > 0 && h.tools_try == 0 && h.tool_x[K_TOOL_SN_RANDOM] == 35);
             k_dispatch(&h, (KAction){K_ACT_BACK, 0, 0, 0}); assert(!h.tools_open);   /* let go: as it was */
-            for (i = 0; i < en->nparams; i++) assert(k_param_get(&h, K_PAGE_SOUND, i) == v0[i]);
-            k_dispatch(&h, (KAction){K_ACT_TOOLS, 0, 0, 0}); }
-        k_dispatch(&h, (KAction){K_ACT_PAGE_GROUP_UP, K_GROUP_SOUND, 0, 1000}); k_dispatch(&h, (KAction){K_ACT_BACK, 0, 0, 1010});
-        k_dispatch(&h, (KAction){K_ACT_PAGE_GROUP_DOWN, K_GROUP_FX, 0, 1100}); k_dispatch(&h, (KAction){K_ACT_SELECT_DELTA, 1, 0, 1150});
+            for (i = 0; i < en->nparams; i++) assert(k_param_get(&h, K_PAGE_SOUND, i) == v0[i]); }
+        k_open_page(&h, K_PAGE_FX);
+        k_dispatch(&h, (KAction){K_ACT_HOME_DOWN, 0, 0, 1100}); k_dispatch(&h, (KAction){K_ACT_SAVE, 0, 0, 1150}); k_dispatch(&h, (KAction){K_ACT_HOME_UP, 0, 0, 1160});
         assert(h.tools_open && h.page == K_PAGE_FX && k_tools_item(&h, 0) == K_TOOL_FX_SWAP);
-        k_dispatch(&h, (KAction){K_ACT_PAGE_GROUP_UP, K_GROUP_FX, 0, 1500}); k_dispatch(&h, (KAction){K_ACT_BACK, 0, 0, 1510});
+        k_dispatch(&h, (KAction){K_ACT_BACK, 0, 0, 1510});
         k_open_page(&h, K_PAGE_HOME);
         k_dispatch(&h, (KAction){K_ACT_PAGE_GROUP_DOWN, K_GROUP_GLO, 0, 1600}); k_tick(&h, 1960);
-        assert(!h.tools_open && !h.menu_open && h.page == K_PAGE_HOME);   /* (held alone: nothing) */
-        k_dispatch(&h, (KAction){K_ACT_SELECT_DELTA, -1, 0, 1970}); assert(h.tools_open && h.page == K_PAGE_MIXER);
+        assert(!h.tools_open && !h.menu_open && h.page == K_PAGE_HOME);   /* (GLO held alone: its strip, no picker) */
+        k_dispatch(&h, (KAction){K_ACT_PAGE_GROUP_UP, K_GROUP_GLO, 0, 1970});
     }
     {   /* SONG's blocks: an entry copied onto another, one taken out; UNDO brings it back */
         KApp g; int k3;

@@ -164,12 +164,12 @@ static void test_reset(void)
     assert(a.touched & 1u);   /* (its card, as a turn's) */
     act(&a, K_ACT_HOME_UP, 0, 0, 1200);
     assert(a.page == page && !a.settings_open);   /* (no HOME press) */
-    /* held a while: the settings open, then a knob resets and closes them */
+    /* held a long while: no settings, a knob still resets */
     act(&a, K_ACT_PARAM_DELTA, 1, 10, 1300);
     assert(k_param_props(&a, k_param_ref(&a, K_PAGE_SOUND, a.win + 1), &pr));
     act(&a, K_ACT_HOME_DOWN, 0, 0, 1400);
-    k_tick(&a, 1400 + K_HOME_SETTINGS_MS);
-    assert(a.settings_open);
+    k_tick(&a, 2600);
+    assert(!a.settings_open);
     act(&a, K_ACT_KNOB_TURN, 1, -1, 2700);
     assert(!a.settings_open && *k_param(&a, K_PAGE_SOUND, a.win + 1) == pr.reset);
     act(&a, K_ACT_HOME_UP, 0, 0, 2800);
@@ -268,15 +268,15 @@ static void test_tap(void)
     act(&a, K_ACT_PLAY, 0, 0, 2950);      /* five taps: the last four, gaps 450 450 450: 133 */
     assert(a.bpm == 133 && a.tap_n == 5);
     k_tick(&a, 3000);
-    assert(!a.tools_open);                 /* (tapped: the hold opens no tools) */
+    assert(!a.tools_open && !a.menu_open);   /* (tapped: the hold raises no picker) */
     act(&a, K_ACT_PAGE_GROUP_UP, K_GROUP_PATTERN, 0, 3100);
     assert(a.page == pg && !a.playing && !a.rows_view);
-    /* a pause starts again; held long first (the tools open), the first tap closes them */
+    /* a pause starts again; held long first (the picker rises), the first tap shuts it */
     act(&a, K_ACT_PAGE_GROUP_DOWN, K_GROUP_PATTERN, 0, 6000);
     k_tick(&a, 6600);
-    assert(a.tools_open);
+    assert(a.menu_open && a.menu_is_hold);
     act(&a, K_ACT_PLAY, 0, 0, 6700);
-    assert(!a.tools_open && a.tap_n == 1 && a.bpm == 133);
+    assert(!a.menu_open && !a.menu_is_hold && a.tap_n == 1 && a.bpm == 133);
     act(&a, K_ACT_PLAY, 0, 0, 7700);      /* 1 s: 60 */
     assert(a.bpm == 60);
     act(&a, K_ACT_PAGE_GROUP_UP, K_GROUP_PATTERN, 0, 7800);
@@ -508,6 +508,27 @@ int main(void)
         assert(k_motion_set(&a, 0, 2, 0, 12, 30) && k_motion_set(&a, 0, 6, 0, 12, 80));
         k_dispatch(&a, (KAction){K_ACT_TYPE_DELTA, 1, 0, 160});
         assert(a.n_motion == 0);
+    }
+    {   /* automation: a point in its three modes, moved between the pools (hold and smooth: motion; step: a lock) */
+        static KApp a; KAutoRow row[K_MOTIONS + K_LOCKS]; int n, v, locks;
+        k_init(&a);
+        locks = a.n_locks;
+        assert(k_motion_set(&a, 0, 2, 0, 12, 30));
+        n = k_auto_rows(&a, 0, 0, row, K_MOTIONS + K_LOCKS);
+        assert(n == 1 && row[0].mode == K_AUTO_HOLD);
+        assert(k_auto_mode(&a, 0, &row[0], K_AUTO_SMOOTH));
+        n = k_auto_rows(&a, 0, 0, row, K_MOTIONS + K_LOCKS);
+        assert(n == 1 && row[0].mode == K_AUTO_SMOOTH && row[0].lane == 0 && a.n_motion == 1);
+        assert(k_motion_find(&a, 0, 2, 0, 12) == 0);                   /* the flag does not hide it */
+        assert(k_motion_set(&a, 0, 2, 0, 12, 40) && (a.motion[0].lane & K_MOTION_SMOOTH));   /* a new value keeps it smooth */
+        v = a.motion[0].v;
+        n = k_auto_rows(&a, 0, 0, row, K_MOTIONS + K_LOCKS);
+        assert(k_auto_mode(&a, 0, &row[0], K_AUTO_LOCK));
+        assert(a.n_motion == 0 && a.n_locks == locks + 1 && k_lock_find(&a, 0, 2, 0, 12) >= 0);
+        n = k_auto_rows(&a, 0, 0, row, K_MOTIONS + K_LOCKS);
+        assert(n == 1 && row[0].mode == K_AUTO_LOCK && row[0].v == v);
+        assert(k_auto_mode(&a, 0, &row[0], K_AUTO_HOLD));
+        assert(a.n_locks == locks && a.n_motion == 1 && a.motion[0].v == v && !(a.motion[0].lane & K_MOTION_SMOOTH));
     }
     test_knob_speed();
     printf("play_test ok\n");

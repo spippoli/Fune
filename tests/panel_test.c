@@ -62,11 +62,11 @@ int main(void)
     press(&a, "ENV", 1);         assert(a.page == K_PAGE_ENV1 && a.group_held == -1);   /* a tap: the family's first page */
     press(&a, "HOME", 1);        assert(a.page == K_PAGE_MIXER);                        /* HOME: the mixer */
     press(&a, "ENV", 0);         assert(a.group_held == K_GROUP_ENV);                      /* held ... */
-    k_tick(&a, 1000);            assert(!a.menu_open && !a.tools_open);                    /* ... alone: nothing */
-    turn(&a, "SELECT", -1, 0);   assert(a.page == K_PAGE_ENV1 && !a.menu_open && !a.tools_open);   /* + SELECT: its page (ENV has no tools) */
-    panel_release(&a, 1010);     assert(a.page == K_PAGE_ENV1 && a.group_held == -1);       /* release: nothing more */
-    press(&a, "ENV", 1);         assert(a.page == K_PAGE_ENV2);                            /* a press again: the next page */
-    press(&a, "REC", 1);         assert(a.page == K_PAGE_ENV2);                            /* REC marks recording, it opens no page */
+    k_tick(&a, 1000);            assert(a.menu_open && a.menu_is_hold && !a.tools_open);   /* ... a while: its picker */
+    turn(&a, "SELECT", 1, 0);    assert(a.menu_selected == 1 && a.menu_open);              /* + SELECT: the next page of it (HOME is none of ENV's: from the first) */
+    panel_release(&a, 1010);     assert(a.page == K_PAGE_ENV2 && a.group_held == -1 && !a.menu_open);   /* release: there */
+    press(&a, "ENV", 1);         assert(a.page == K_PAGE_ENV1);                            /* a press again: the next page, round */
+    press(&a, "REC", 1);         assert(a.page == K_PAGE_ENV1);                            /* REC marks recording, it opens no page */
     press(&a, "SEL", 1);         assert(a.page == K_PAGE_SOUND);                           /* SEL: the synth */
     press(&a, "EDIT", 1);        assert(a.page == K_PAGE_EDIT);                            /* EDIT: VCF, VCA (the song is GLO's second) */
     assert(!panel_press(&a, 5, 5, 0));                                               /* between controls: not taken */

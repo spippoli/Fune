@@ -172,10 +172,44 @@ static void test_phase_lock(void)
     printf("phase lock: bar start, nudge, jump, swing\n");
 }
 
+static void test_smooth(void)
+{   /* a smooth motion event glides to the next one through the steps between, a block at a time; a held one stays */
+    static KApp g;
+    static KAudio a;
+    float buf[2 * 64];
+    int s, i, last, rises, v0, v1;
+    for (s = 0; s < 2; s++) {
+        k_init(&g);
+        assert(k_motion_set(&g, 0, 0, 0, 12, 0) && k_motion_set(&g, 0, 4, 0, 12, 100));
+        i = k_motion_find(&g, 0, 0, 0, 12);
+        v0 = g.motion[i].v;
+        if (s) g.motion[i].lane |= K_MOTION_SMOOTH;
+        v1 = g.motion[k_motion_find(&g, 0, 4, 0, 12)].v;
+        assert(v1 > v0 + 8);
+        g.playing = 1;
+        k_audio_init(&a, 48000); k_audio_sync(&a, &g);
+        k_audio_render(&a, buf, 1);
+        assert(a.current_step == 0);
+        last = a.ov_val[0][12]; rises = 0;
+        while (a.current_step < 4) {
+            k_audio_render(&a, buf, 64);
+            if (a.current_step >= 4) break;
+            assert(s ? a.ov_val[0][12] >= last : a.ov_val[0][12] == v0);
+            rises += a.ov_val[0][12] > last;
+            last = a.ov_val[0][12];
+        }
+        if (s) assert(rises > 8 && last < v1);   /* (more rises than steps: it moved within them) */
+        k_audio_render(&a, buf, 64);
+        assert(a.ov_val[0][12] == v1);           /* the next event's step: its own value, held */
+    }
+    printf("motion: a smooth event glides, a held one holds\n");
+}
+
 int main(void)
 {
     test_master_outside();
     test_phase_lock();
+    test_smooth();
     KApp project;
     KAudio a, b;
     float test[2 * 512];

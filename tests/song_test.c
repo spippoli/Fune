@@ -388,12 +388,14 @@ int main(void)
         k_init(&p);
         assert(k_motion_set(&p, 0, 0, 0, 12, 20));
         assert(k_motion_set(&p, 0, 8, 0, 12, 100));
+        p.motion[k_motion_find(&p, 0, 0, 0, 12)].lane |= K_MOTION_SMOOTH;
         p.motion_on = (uint8_t)(p.motion_on & ~1u);
         np = k_song_save(&p, buf, sizeof buf);
         k_init(&q);
         assert(np && k_song_load(&q, buf, np) == K_SONG_OK);
         assert(q.n_motion == 2 && !(q.motion_on & 1u));
-        i = k_motion_find(&q, 0, 8, 0, 12); assert(i >= 0 && q.motion[i].v == 100);
+        i = k_motion_find(&q, 0, 8, 0, 12); assert(i >= 0 && q.motion[i].v == 100 && !(q.motion[i].lane & K_MOTION_SMOOTH));
+        i = k_motion_find(&q, 0, 0, 0, 12); assert(i >= 0 && (q.motion[i].lane & K_MOTION_SMOOTH));   /* a smooth one stays smooth */
         if (K_TRACKS == 4) assert(np <= 3584);
     }
     {   /* an FM6 operator survives a save */

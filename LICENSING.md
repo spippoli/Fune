@@ -7,6 +7,7 @@ differs from the whole, it has its own `LICENSE`.
 | Part | Licence | Where |
 | --- | --- | --- |
 | Fune itself: the core, the UI, the engines, the platforms, the tools, the tests | MPL-2.0 | `src/`, `platforms/`, `tools/`, `tests/`, `CMakeLists.txt` |
+| The official plugins built into the FM-1 firmware (EPNO, Ensemble, Vector; Acid, after Open303) | MPL-2.0; Acid MIT | `extern/fune-plugins/` |
 | The plugin SDK and the example plugins: so plugins can be published under any licence | MIT | `sdk/`, `plugins/` |
 | The documentation | CC BY 4.0 | `docs/` (see `docs/LICENSE`) |
 | felucca-bsp: the FM-1's hardware layer (with code by other authors) | MPL-2.0 | `third_party/felucca-bsp/` (its `NOTICE`, `LICENSING.md`) |

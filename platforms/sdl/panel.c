@@ -115,7 +115,7 @@ int panel_press(KApp *a, int x, int y, uint32_t ms)
     } else if (ctl[i].kind == C_BTN) {
         int id = ctl[i].id;
         if (BTN[id].group >= 0) send(a, K_ACT_PAGE_GROUP_DOWN, BTN[id].group, 0, ms);
-        else if (id == B_HOME) send(a, K_ACT_HOME_DOWN, 0, 0, ms);   /* short: HOME; held: the settings */
+        else if (id == B_HOME) send(a, K_ACT_HOME_DOWN, 0, 0, ms);   /* short: HOME; held: its strip */
         else if (id == B_SAVE) send(a, K_ACT_SAVE, 0, 0, ms);
         else if (id == B_PLAY) send(a, K_ACT_PLAY, 0, 0, ms);
         else if (id == B_REC) send(a, K_ACT_REC, 0, 0, ms);

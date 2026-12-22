@@ -2,6 +2,7 @@
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
 /* The levels, HOME (the tracks' rows), the mixer (its strips, faders, inserts) and the buses. */
 #include "draw_int.h"
+#include "kreisel_audio.h"
 
 /* four values as bars, or as faders with handles */
 /* a bus (BUS 1, BUS 2): its four values as bars (faders: as faders) */
@@ -292,21 +293,36 @@ void pic_tracks(KApp *a)
     pic_home_rows(a);
     pic = keep;
 }
-/* HOME: the four tracks 2 x 2, a tile each. A tile: the preset's name, the
- * pattern in miniature (a note's height for a synth, the lanes hit for a drum track), the level it just sounded at the right
+/* HOME: the four tracks 2 x 2, a tile each. A tile: the preset's name, a
+ * scope of the track's sound, the level it just sounded at the right
  * (no line at the left, no fill: the track in hand has an edge in its colour).
- * The track in hand lit; the playhead a line through the pattern. SELECT or a tap picks the track; the cards are the levels. */
+ * The track in hand lit; SELECT or a tap picks the track; the cards are the levels. */
+int ui_scope_tiles = K_TRACKS;   /* tiles retaken per frame (FM-1 console `scopes N`) */
 void pic_home(KApp *a)
 {
+    /* the scope and meter of ONE tile are taken anew each frame, the others drawn as they were: the panel is sent only what
+     * changed, and the whole screen is ~77 ms of the FM-1's link. (All of them after a pause, e.g. coming to the page.) */
+    static int8_t sm_held[K_TRACKS][64];
+    static uint8_t n_held[K_TRACKS], lvl_held[K_TRACKS], turn;
+    static uint32_t drawn_ms;
+    const int all = a->clock_ms - drawn_ms > 300u;
     /* the tracks as tiles: 2 x 2 for four (or fewer), four a row for more (eight: 4 x 2) */
     const int cols = K_TRACKS <= 4 ? 2 : 4, rows = (K_TRACKS + cols - 1) / cols;
-    int t, i, gap = 4, tw0 = (pic.w - (cols - 1) * gap) / cols, th0 = (pic.h - (rows - 1) * gap) / rows;
+    int t, gap = 4, tw0 = (pic.w - (cols - 1) * gap) / cols, th0 = (pic.h - (rows - 1) * gap) / rows;
+    drawn_ms = a->clock_ms;
+    turn = (uint8_t)((turn + (unsigned)ui_scope_tiles) % K_TRACKS);
+    for (t = 0; t < K_TRACKS; t++)
+        if (all || (t - turn + K_TRACKS) % K_TRACKS < ui_scope_tiles) {
+            const int l = track_meter(a, t);
+            n_held[t] = (uint8_t)k_audio_scope_track(t, sm_held[t], 64);
+            lvl_held[t] = (uint8_t)(l < 0 ? 0 : l > 255 ? 255 : l);
+        }
     for (t = 0; t < K_TRACKS; t++) {
         const int col = t % cols, rw = t / cols;
-        int x = pic.x + col * (tw0 + gap), y = pic.y + rw * (th0 + gap), cur = t == a->track, drum = k_is_drum(a, t);
+        int x = pic.x + col * (tw0 + gap), y = pic.y + rw * (th0 + gap), cur = t == a->track;
         int tw = col == cols - 1 ? pic.w - col * (tw0 + gap) : tw0, tht = rw == rows - 1 ? pic.h - rw * (th0 + gap) : th0;   /* (the right / lower tile takes the spare pixels) */
-        int lo = 127, hi = 0, lvl, ty = y + 6 + g_text_h(GF_S) + 4;
-        int px = x + 7, pw = tw - 7 - 12, cw = pw / K_STEPS, top = ty + 2, area = y + tht - 6 - top;
+        int lvl, ty = y + 6 + g_text_h(GF_S) + 4;
+        int px = x + 7, pw = tw - 7 - 12, top = ty + 2, area = y + tht - 6 - top;
         int mx = x + tw - 8, my = y + 6, mh = tht - 12;
         uint32_t hue = track_hue(t), ink = k_mix(hue, cur ? 0xFFFFFF : th.bg, cur ? 30 : 25);
         char pn[16];
@@ -316,27 +332,22 @@ void pic_home(KApp *a)
         snprintf(pn, sizeof pn, "%s", k_track_missing(a, t) ? gone_word(a, t) : trk_preset(a, t));
         {   const int iw = preset_icon(a, t, px, y + 5 + (g_text_h(GF_S) + 2) / 2, 12, cur ? th.text : th.mid);
             g_text_box(&cv, px + iw, y + 5, pw - iw, g_text_h(GF_S) + 2, GF_S, pn, cur ? th.text : th.mid, -1); }
-        for (i = 0; i < K_STEPS; i++)
-            if ((a->steps[t][a->pattern[t]] >> i) & 1) { int n = step_top(a, t, a->pattern[t], i); if (n < lo) lo = n; if (n > hi) hi = n; }
-        if (area > 6 && cw > 0)
-            for (i = 0; i < K_STEPS; i++) {   /* the pattern in miniature */
-                int cx = px + i * cw, by, bh = 3;
-                if (i % 4 == 0) g_fill(&cv, cx, top, 1, area, k_mix(th.bg, th.text, 12));
-                if (a->playing && a->step == i) g_fill(&cv, cx, top, cw, area, k_mix(th.bg, th.text, 18));
-                if (!k_step_on(a, t, i)) continue;
-                if (drum) {
-                    int l, hits = 0;
-                    for (l = 0; l < K_LANES; l++) hits += (a->lane_on[t][l] >> i) & 1;
-                    bh = 3 + hits * (area - 3) / K_LANES;
-                    by = top + area - bh;
-                } else
-                    by = hi > lo ? top + (area - 3) * (hi - step_top(a, t, a->pattern[t], i)) / (hi - lo) : top + (area - 3) / 2;
-                g_rrect(&cv, cx + 1, by, cw - 1 < 2 ? 2 : cw - 1, bh, 1, cur ? k_mix(hue, 0xFFFFFF, 20) : ink);
-            }
-        lvl = track_meter(a, t);   /* the level it just sounded */
+        if (area > 6) {   /* the track's sound: a scope */
+            const int8_t *sm = sm_held[t];
+            const int n = n_held[t], mid = top + area / 2, amp = area / 2 - 1;
+            int k, pk = 8, gain;
+            for (k = 0; k < n; k++) pk = sm[k] > pk ? sm[k] : -sm[k] > pk ? -sm[k] : pk;   /* a quiet sound shown as large (up to 16 x) */
+            gain = amp * 120 / pk;
+            g_fill(&cv, px, mid, pw, 1, k_mix(th.bg, th.text, 12));
+            for (k = 1; k < n; k++)
+                g_line(&cv, px + (k - 1) * (pw - 1) / (n - 1), mid - sm[k - 1] * gain / 128,
+                       px + k * (pw - 1) / (n - 1), mid - sm[k] * gain / 128, 1, cur ? k_mix(hue, 0xFFFFFF, 20) : ink);
+        }
+        lvl = lvl_held[t];   /* the level it just sounded */
         g_sunken(&cv, mx, my, 4, mh, 2, k_mix(hue, 0x000000, 35));
         if (lvl > 0) meter_fill(mx, my, 4, mh, lvl);
     }
+    plug_scope_on = 1;   /* (the scopes move: draw again soon) */
 }
 
 /* the whole mixer is one box, the strips inside it */

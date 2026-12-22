@@ -185,7 +185,7 @@ int k_glo_key_level(const KApp *a, int id)
 int k_strip_rise(const KApp *a, uint32_t now)
 {
     uint32_t dt;
-    if ((a->group_held != K_GROUP_GLO && a->group_held != K_GROUP_FX && k_held_tools_page(a) < 0) || a->menu_open || a->settings_open || a->save_open || a->tools_open || a->name_open) return 0;   /* (K12: another page key with tools: its strip) */
+    if ((a->group_held != K_GROUP_GLO && a->group_held != K_GROUP_FX) || a->menu_open || a->settings_open || a->save_open || a->tools_open || a->name_open) return 0;
     dt = now - a->held_since_ms;
     if (dt < K_STRIP_MS) return 0;
     if (a->set_v[K_SET_ANIM]) return 256;   /* (Animation off: at once) */

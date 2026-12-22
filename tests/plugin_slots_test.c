@@ -2,7 +2,7 @@
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
 /* The synth plugins' slots, as a device's target file gives them (K_PLUGIN_SLOTS: kreisel_engine.h). Built twice (CMakeLists.txt):
  * as the desktop (16, the Sampler, Granular and SF2 in three of them when K_WITH_SAMPLES) and with the FM-1's count from
- * platforms/targets/fm1.toml (8). Either way every slot takes a plugin and the next is refused; on the desktop more than eight
+ * platforms/targets/fm1.toml (12). Either way every slot takes a plugin and the next is refused; on the desktop more than eight
  * outside plugins load beside the Sampler's three (the Zero's six: FLAT FM2 Acid Ensemble EPNO Mini, 2026-11-25). */
 #include <assert.h>
 #include <stdio.h>

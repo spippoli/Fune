@@ -29,7 +29,7 @@ void page_motion(KApp *a)
         const int at_row = off + r, y = w.y + 18 + r * 16, on = at_row == sel;
         const int live = a->playing && a->step >= 0 && at_row < n && (row[at_row].at & 15) == (a->step & 15);
         if (at_row == n) snprintf(line, sizeof line, "+");
-        else snprintf(line, sizeof line, "%2d %s %-4s %d", (row[at_row].at & 15) + 1, row[at_row].lock ? "LK" : "AU",
+        else snprintf(line, sizeof line, "%2d %s %-4s %d", (row[at_row].at & 15) + 1, row[at_row].mode == K_AUTO_LOCK ? "LK" : row[at_row].mode == K_AUTO_SMOOTH ? "SM" : "AU",
                       k_motion_name(a, t, row[at_row].k), row[at_row].v);
         if (on) g_rrect(&cv, w.x + 2, y, w.w - 4, 15, 3, th.sel);
         else if (live) g_fill(&cv, w.x + 2, y + 6, 3, 3, th.accent);

@@ -49,7 +49,7 @@ Priority: optional
 Depends: libsdl2-2.0-0, libasound2t64 | libasound2, libstdc++6
 Homepage: https://hugelton.com/products/fune
 Description: Fune $LABEL, a small music studio for multiple platforms
- Four tracks of synths and drums, a step sequencer and effects, for the
+ Eight tracks of synths and drums, a step sequencer and effects, for the
  M5Stack Cardputer Zero. Alpha: not yet tried on a device.
 EOF
 chmod 0755 "$A/bin/kreisel" "$A/fune" "$ST/usr/share/APPLaunch/bin/fune"

@@ -392,8 +392,8 @@ size_t k_song_save(const KApp *a, uint8_t *buf, size_t cap)
     }
 #endif
     wseq_pools(&w, a, -1);
-    {   /* MOTN: motion events, 4 bytes each (at, track << 4 | lane, value code, value + 128), and which tracks play them.
-         * Written when there is an event or a track has play turned off. */
+    {   /* MOTN: motion events, 4 bytes each (at, track << 4 | smooth << 3 | lane, value code, value + 128), and which tracks play
+         * them. Written when there is an event or a track has play turned off. */
         int nm = a->n_motion, off = a->motion_on != (uint8_t)((1u << K_TRACKS) - 1u);
         if (nm > K_MOTIONS) nm = K_MOTIONS;
         if (nm || off) {
@@ -401,7 +401,7 @@ size_t k_song_save(const KApp *a, uint8_t *buf, size_t cap)
             w8(&w, a->motion_on & ((1u << K_TRACKS) - 1u));
             for (i = 0; i < nm; i++) {
                 const KMotion *m = &a->motion[i];
-                w8(&w, m->at); w8(&w, (unsigned)((m->track & 7u) << 4 | (m->lane & 7u)));
+                w8(&w, m->at); w8(&w, (unsigned)((m->track & 7u) << 4 | (m->lane & (K_MOTION_SMOOTH | 7u))));
                 w8(&w, m->k == K_LOCK_LEVEL ? LOCK_FILE_LEVEL : m->k == K_LOCK_PAN ? LOCK_FILE_PAN : m->k);
                 wbias(&w, m->v);
             }
@@ -1013,7 +1013,10 @@ int k_song_load(KApp *a, const uint8_t *buf, size_t n)
                 if (t >= K_TRACKS || (at >> 4) > 3) continue;
                 if (code == LOCK_FILE_LEVEL) k = K_LOCK_LEVEL;
                 else if (code == LOCK_FILE_PAN) k = K_LOCK_PAN;
-                k_motion_set(a, t, at, lane, k, v);
+                if (k_motion_set(a, t, at, lane, k, v) && (d[q + 1] & K_MOTION_SMOOTH)) {
+                    const int i = k_motion_find(a, t, at, lane, k);
+                    if (i >= 0) a->motion[i].lane |= K_MOTION_SMOOTH;
+                }
             }
             a->motion_on = (uint8_t)(d[0] & ((1u << K_TRACKS) - 1u));
         }

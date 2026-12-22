@@ -40,7 +40,7 @@ def file_info(data):
     if len(data) < 10 or data[:4] not in KIND_OF:
         raise ValueError("not a Fune song or preset (no KRSG / KRSP header)")
     ver, plen = int.from_bytes(data[4:6], "little"), int.from_bytes(data[6:8], "little")
-    if ver < 1 or ver > 1:
+    if ver < 1 or ver > 2:   # (2: K_SONG_FORMAT, 2026-11-21; 1 still read)
         raise ValueError(f"format version {ver}: not one this tool knows")
     end = 8 + plen
     if end + 2 > len(data):

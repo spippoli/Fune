@@ -91,6 +91,15 @@ static const KFactory FACTORY[] = {
     {KU('K','F','M','T'), "Hush",       "VOWL=32 RES=20 BRTH=127 TONE=30 VIB=0 LEVEL=127 FADE=51"},
     {KU('K','F','M','T'), "Oh",         "VOWL=96 SHFT=-5 RES=60 BRTH=8 TONE=90 VIB=12 FADE=23"},
     {KU('K','F','M','T'), "Wah",        "VOWL=32 RES=90 BRTH=6 VIB=0 LEVEL=127 FADE=6 L.RATE=42 L.VOWL=60"},
+    /* FM6: ALG FB, then each operator as N.RATIO N.LEVL N.ATK N.REL (N is 1..6) */
+    {KU('K','F','M','6'), "E.Piano",    "ALG=5 FB=1 1.RATIO=1 1.LEVL=90 1.ATK=70 1.REL=35 2.RATIO=1 2.LEVL=62 2.ATK=85 2.REL=40 3.RATIO=14 3.LEVL=28 3.ATK=90 3.REL=20 A=0 D=55 S=20 R=35"},
+    {KU('K','F','M','6'), "FM Bass",    "ALG=1 FB=4 1.RATIO=1 1.LEVL=95 1.ATK=90 1.REL=25 2.RATIO=1 2.LEVL=78 2.ATK=90 2.REL=20 PITCH=-12 A=0 D=40 S=30 R=12"},
+    {KU('K','F','M','6'), "Bell",       "ALG=5 FB=0 1.RATIO=1 1.LEVL=88 1.ATK=95 1.REL=55 2.RATIO=3 2.LEVL=70 2.ATK=95 2.REL=60 3.RATIO=7 3.LEVL=40 3.ATK=95 3.REL=50 A=0 D=70 S=0 R=55"},
+    {KU('K','F','M','6'), "Brass",      "ALG=22 FB=2 1.RATIO=1 1.LEVL=90 1.ATK=45 1.REL=30 2.RATIO=1 2.LEVL=55 2.ATK=40 2.REL=30 3.RATIO=2 3.LEVL=40 3.ATK=35 3.REL=25 A=20 D=40 S=70 R=25"},
+    {KU('K','F','M','6'), "Organ",      "ALG=32 FB=0 1.RATIO=1 1.LEVL=80 1.ATK=80 1.REL=40 2.RATIO=2 2.LEVL=60 2.ATK=80 2.REL=40 3.RATIO=3 3.LEVL=40 3.ATK=80 3.REL=35 4.RATIO=4 4.LEVL=28 4.ATK=80 4.REL=30 A=5 D=20 S=90 R=15"},
+    {KU('K','F','M','6'), "Metal",      "ALG=16 FB=6 1.RATIO=1 1.LEVL=85 1.ATK=90 1.REL=40 2.RATIO=5 2.LEVL=72 2.ATK=90 2.REL=45 3.RATIO=1 3.LEVL=50 3.ATK=80 3.REL=30 A=0 D=50 S=40 R=40"},
+    {KU('K','F','M','6'), "Soft Pad",   "ALG=32 FB=0 1.RATIO=1 1.LEVL=70 1.ATK=25 1.REL=60 2.RATIO=2 2.LEVL=50 2.ATK=20 2.REL=65 3.RATIO=1 3.LEVL=45 3.ATK=15 3.REL=70 A=55 D=50 S=80 R=60 L.RATE=25 L.PIT=2"},
+    {KU('K','F','M','6'), "Pluck",      "ALG=5 FB=3 1.RATIO=1 1.LEVL=92 1.ATK=95 1.REL=20 2.RATIO=2 2.LEVL=74 2.ATK=95 2.REL=15 3.RATIO=4 3.LEVL=36 3.ATK=95 3.REL=12 A=0 D=30 S=0 R=18"},
 
     /* DRUM: kits (the lanes BD SD CH OH CP LT HT RS) */
     {KU('D','R','U','M'), "Classic",    "PIECE.1=T8_BD PIECE.2=T8_SD PIECE.3=T8_CH PIECE.4=T8_OH PIECE.5=T8_CP PIECE.6=T8_TOM TUNE.6=40 PIECE.7=T8_TOM TUNE.7=90 PIECE.8=T8_RS"},
@@ -191,13 +200,24 @@ static void factory_set(KApp *a, int t, const char *set)
                     for (k = k0 + (own ? 0 : 4); k < k1; k++)
                         if (fac_word(w + 2, wn - 2, L[k].label)) { a->params[t][K_PAGE_LFO][k] = k_param_clamp(&L[k], fac_value(&L[k], v, vn)); break; }
                 if (k == k1) fac_bad++;
+            } else if (e->uid == K_UID('K', 'F', 'M', '6') && wn > 2 && w[1] == '.' && w[0] >= '1' && w[0] <= '6') {   /* FM6: 2.LEVL, that operator's */
+                const int op = w[0] - '1';
+                for (k = 4; k < 8; k++)
+                    if (fac_word(w + 2, wn - 2, e->edit[k].label)) {
+                        a->fm6[t][op][k - 4] = (KVal)k_param_clamp(&e->edit[k], fac_value(&e->edit[k], v, vn));
+                        break;
+                    }
+                if (k == 8) fac_bad++;
             } else {
               own:
                 for (k = 0; k < e->nparams; k++)
                     if (fac_word(w, wn, e->edit[k].label)) {
                         const int x = k_param_clamp(&e->edit[k], fac_value(&e->edit[k], v, vn));
                         if (e->edit[k].fmt == KF_LINK_FENV) a->params[t][K_PAGE_ENV_DEST][1] = x;   /* (ENV: the host's ENV 1 -> filter, where the knob is) */
-                        else a->params[t][K_PAGE_SOUND][4 + k] = x;
+                        else if (e->uid == K_UID('K', 'F', 'M', '6') && k >= 4) {   /* the operator OP selects */
+                            const int op = clamp(a->params[t][K_PAGE_SOUND][4 + 3], 1, 6) - 1;
+                            a->fm6[t][op][k - 4] = (KVal)x;
+                        } else a->params[t][K_PAGE_SOUND][4 + k] = x;
                         break;
                     }
                 if (k == e->nparams) fac_bad++;

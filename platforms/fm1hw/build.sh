@@ -93,6 +93,15 @@ for f in $("$PY" -I tools/kbuild.py "$BOARD" sources); do
     cc $APPFLAGS -c "$f" -o "$o"
     OBJS="$OBJS $o"
 done
+if [ "$BOARD" = fm1 ]; then   # the official plugins built in (fm1_official.c)
+    [ -f extern/fune-plugins/epiano/epiano.c ] || { echo "no extern/fune-plugins: git submodule update --init"; exit 1; }
+    for p in epiano acid ensemble vector; do
+        cc $APPFLAGS -Isdk -Iextern/fune-plugins/$p -Dkreisel_plugin=kplug_$p -c extern/fune-plugins/$p/$p.c -o "$OUT/obj/plug_$p.o"
+        OBJS="$OBJS $OUT/obj/plug_$p.o"
+    done
+    cc $APPFLAGS -Isdk -c platforms/fm1hw/fm1_official.c -o "$OUT/obj/fm1_official.o"
+    OBJS="$OBJS $OUT/obj/fm1_official.o"
+fi
 cc -c "$BSP/chip/crt0.S" -o "$OUT/obj/crt0.o"
 cc -c "$BSP/chip/fm1_vec.S" -o "$OUT/obj/vec.o"
 cc -c "$BSP/chip/fm1_isr.S" -o "$OUT/obj/isr.o"

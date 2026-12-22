@@ -255,25 +255,23 @@ static void k11(void)
     act(a, K_ACT_HOME_UP, 0, 0); assert(k_rec_led_level(a, 600) < 0);
 }
 
-/* K12: a page key held K_STRIP_MS: GLO its strip (as before); SYNTH, FX, EDIT the tools strip (the page SELECT would open the tools
- * of); SEQ (its hold opens the list), ENV, LFO, ARP (no tools): none; the tools open: down */
+/* K12: a page key held K_STRIP_MS: GLO its strip (as before), FX Live FX's; the others raise no strip (a held key's SELECT raises its
+ * group's picker, k_dispatch; SEL has one page: nothing to pick) */
 static void k12(void)
 {
     KApp *a = &app;
     k_init(a); now = 240000; tick(a, 0);
     k_open_page(a, K_PAGE_HOME);
     act(a, K_ACT_PAGE_GROUP_DOWN, K_GROUP_FX, 0);
-    assert(k_held_tools_page(a) == K_PAGE_FX && k_strip_rise(a, now + 100) == 0 && k_strip_rise(a, now + K_STRIP_MS + 200) == 256);
+    assert(k_strip_rise(a, now + 100) == 0 && k_strip_rise(a, now + K_STRIP_MS + 200) == 256);
     act(a, K_ACT_PAGE_GROUP_UP, K_GROUP_FX, 0);
-    act(a, K_ACT_PAGE_GROUP_DOWN, K_GROUP_SOUND, 0); assert(k_held_tools_page(a) == K_PAGE_SOUND);
-    act(a, K_ACT_SELECT_DELTA, 1, 0); assert(a->tools_open && k_strip_rise(a, now + 1000) == 0);   /* (SELECT: the list, the strip down) */
-    act(a, K_ACT_PAGE_GROUP_UP, K_GROUP_SOUND, 0); act(a, K_ACT_BACK, 0, 0);
-    a->tools_open = 0;
-    act(a, K_ACT_PAGE_GROUP_DOWN, K_GROUP_ENV, 0); assert(k_held_tools_page(a) < 0 && k_strip_rise(a, now + 1000) == 0);
+    act(a, K_ACT_PAGE_GROUP_DOWN, K_GROUP_SOUND, 0); assert(k_strip_rise(a, now + 1000) == 0);
+    act(a, K_ACT_SELECT_DELTA, 1, 0); assert(!a->tools_open && !a->menu_open);   /* (SEL: one page: no picker, no tools) */
+    act(a, K_ACT_PAGE_GROUP_UP, K_GROUP_SOUND, 0);
+    act(a, K_ACT_PAGE_GROUP_DOWN, K_GROUP_ENV, 0); assert(k_strip_rise(a, now + 1000) == 0);
+    act(a, K_ACT_SELECT_DELTA, 1, 0); assert(a->menu_open && a->menu_is_hold && !a->tools_open && k_strip_rise(a, now + 1000) == 0);   /* (ENV: its picker) */
     act(a, K_ACT_PAGE_GROUP_UP, K_GROUP_ENV, 0);
-    act(a, K_ACT_PAGE_GROUP_DOWN, K_GROUP_PATTERN, 0); assert(k_held_tools_page(a) < 0);
-    act(a, K_ACT_PAGE_GROUP_UP, K_GROUP_PATTERN, 0);
-    act(a, K_ACT_PAGE_GROUP_DOWN, K_GROUP_GLO, 0); assert(k_held_tools_page(a) < 0 && k_strip_rise(a, now + 1000) == 256);
+    act(a, K_ACT_PAGE_GROUP_DOWN, K_GROUP_GLO, 0); assert(k_strip_rise(a, now + 1000) == 256);
 }
 
 /* K13: every built-in engine but DRUM has a face (Formant too), read only through k_engine_tile; each draws inside its frame, a few

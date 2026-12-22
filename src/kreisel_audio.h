@@ -94,6 +94,10 @@ typedef struct {
     uint16_t ov_lmask[K_TRACKS][K_LANES];        /* a drum lane's: bits 0 .. 9 lane_p's values, 10 .. 13 the kit's (dp) */
     int16_t ov_lval[K_TRACKS][K_LANES][14];
     uint16_t ov_gl[K_TRACKS], ov_gr[K_TRACKS], ov_gm[K_TRACKS];
+    uint32_t sm_mask[K_TRACKS];                  /* ov_val's values gliding through this step (a smooth motion event), bits as ov_mask's:
+                                                  * from sm_from at the step's start to sm_to at the next's, a block at a time */
+    int16_t sm_from[K_TRACKS][K_LOCK_KS], sm_to[K_TRACKS][K_LOCK_KS];
+    int64_t step_dur_q16;                        /* the step playing's length (frames, Q16): how far into it frames_to_step is */
     uint8_t aud[K_TRACKS];                       /* the track is heard (not muted, soloed or none is): a locked level stays silent when not */
     uint16_t lv_q12[101];                        /* a level's gain (Q12) and a pan's two (Q12), made once (k_audio_init): the locked gains */
     uint16_t pan_c[101], pan_s[101];
@@ -204,6 +208,7 @@ extern const uint8_t k_audio_gm_drum[K_LANES];   /* a lane's General MIDI note: 
 void k_audio_note(KAudio *audio, int track, int note, int velocity, int on);
 /* the scope: the track in hand's sound (after its engine and inserts), n points (64 at most) from a rising zero crossing; how many */
 int k_audio_scope(int8_t *dst, int n);
+int k_audio_scope_track(int track, int8_t *dst, int n);   /* HOME's: any track's, over a longer stretch */
 /* Fill interleaved stereo float32 (-1..1), independent of SDL and independent of buffer length. */
 /* after a render: the patterns and the scene taken at a bar into the app (the screen follows them), the chain's entry playing, the
  * bars played (Take); at the end of the chain (Stop) the transport stops. The platform calls it where it takes the playhead

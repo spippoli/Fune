@@ -340,6 +340,26 @@ static void arp_release(KAudio *a, int t);
 static int8_t scope_buf[SCOPE_N];
 static volatile uint8_t scope_w;
 static uint8_t scope_t, scope_d;
+/* HOME's scopes: a ring a track, every 8th sample (64 points are about 12 ms, a few cycles of a bass) */
+static int8_t home_buf[K_TRACKS][SCOPE_N];
+static volatile uint8_t home_w[K_TRACKS];
+static uint8_t home_d[K_TRACKS];
+static void home_take(int t, const int32_t *b, uint32_t n)
+{
+    uint32_t i;
+    uint8_t w = home_w[t], d = home_d[t];
+    for(i = 0; i < n; i++) {
+        if(++d < 8) continue;
+        d = 0;
+        {
+            const int32_t x = b[i] >> 7;   /* (more headroom than the plugin's: HOME scales the picture up itself) */
+            home_buf[t][w] = (int8_t)(x > 127 ? 127 : x < -127 ? -127 : x);
+        }
+        w = (uint8_t)((w + 1) & (SCOPE_N - 1));
+    }
+    home_d[t] = d;
+    home_w[t] = w;
+}
 static void scope_take(const int32_t *b, uint32_t n)
 {
     uint32_t i;
@@ -356,21 +376,22 @@ static void scope_take(const int32_t *b, uint32_t n)
     scope_d = d;
     scope_w = w;
 }
-int k_audio_scope(int8_t *dst, int n)
+static int ring_read(const int8_t *buf, int w, int8_t *dst, int n)
 {
-    const int w = scope_w;
     int k, start = 0, got;
     if(!dst || n <= 0) return 0;
     if(n > SCOPE_N / 2) n = SCOPE_N / 2;
     /* the oldest points it may start at: a rising zero crossing among them holds the picture still */
     for(k = 1; k < SCOPE_N - n; k++) {
         const int at = (w + k) & (SCOPE_N - 1);
-        if(scope_buf[(at - 1) & (SCOPE_N - 1)] < 0 && scope_buf[at] >= 0) { start = k; break; }
+        if(buf[(at - 1) & (SCOPE_N - 1)] < 0 && buf[at] >= 0) { start = k; break; }
     }
     if(!start) start = SCOPE_N - n;
-    for(got = 0; got < n; got++) dst[got] = scope_buf[(w + start + got) & (SCOPE_N - 1)];
+    for(got = 0; got < n; got++) dst[got] = buf[(w + start + got) & (SCOPE_N - 1)];
     return got;
 }
+int k_audio_scope(int8_t *dst, int n) { return ring_read(scope_buf, scope_w, dst, n); }
+int k_audio_scope_track(int t, int8_t *dst, int n) { return t >= 0 && t < K_TRACKS ? ring_read(home_buf[t], home_w[t], dst, n) : 0; }
 
 /* the chain's entry in hand sounds: its scene's patterns (an unused scene: every track rests), its bars counted */
 static void chain_cells(KAudio *a)
@@ -1362,9 +1383,10 @@ static void track_idle(KAudio *a, int t)   /* (track_quiet's track: what track_b
     lfo_tick(tr);
     if(k_fx_track_active((unsigned)t)) k_fx_idle_track((unsigned)t, CTL);   /* (asleep: their LFOs and write places on) */
     a->voices[t] = 0;
-    if(t == scope_t) { static const int32_t Z[CTL]; scope_take(Z, CTL); }
+    { static const int32_t Z[CTL]; home_take(t, Z, CTL); if(t == scope_t) scope_take(Z, CTL); }
 }
 
+static void smooth_tick(KAudio *a);
 static void mix_block(KAudio *a)
 {
     int32_t sl[CTL], sr[CTL], b[CTL], bus[2][CTL], ll[CTL], lr[CTL];
@@ -1372,6 +1394,7 @@ static void mix_block(KAudio *a)
     int t, k, mixed = 0;
     const int bus_on[2] = {k_fx_bus_active(0), k_fx_bus_active(1)};
     for(i = 0; i < CTL; i++) sl[i] = sr[i] = bus[0][i] = bus[1][i] = 0;
+    smooth_tick(a);
     k_live_begin(&a->lv);   /* Live FX: the tracks it acts on summed apart this block (ll, lr), or not at all (as before) */
     if(a->lv.routed) for(i = 0; i < CTL; i++) ll[i] = lr[i] = 0;
     k_live_tick(&a->lv, a->frame, a->playing && !a->chain_end, CTL);
@@ -1423,6 +1446,7 @@ static void mix_block(KAudio *a)
         a->voices[t] = (uint8_t)(nr > 255 ? 255 : nr);
         k_fx_process_track((unsigned)t, b, CTL); /* per-track inserts, before fader/pan */
         if(t == scope_t) scope_take(b, CTL);
+        home_take(t, b, CTL);
         if(!nr) {
             for(i = 0; i < CTL; i++) if(b[i]) { nr = 1; break; } /* FX tails may outlive notes */
         }
@@ -1620,36 +1644,82 @@ static const uint8_t DRUM_LANE[10] = {0, 4, K_LANE_PAN, 1, 2, 3, K_LANE_ENV + 3,
 enum { HIT_DRUM, HIT_SDRUM, HIT_NOTE };
 static void lock_off(KAudio *a, int t)
 {
-    a->ov_at[t] = 0xFF; a->ov_mask[t] = 0; a->ov_gain[t] = 0;
+    a->ov_at[t] = 0xFF; a->ov_mask[t] = 0; a->ov_gain[t] = 0; a->sm_mask[t] = 0;
     memset(a->ov_lmask[t], 0, sizeof a->ov_lmask[t]);
 }
-/* the motion held at step at: the latest event of each value at or before this step in this pattern */
+/* the level, the pan: the gains from the tables (the track's own where not locked) */
+static void ov_gains(KAudio *a, int t)
+{
+    const int f = !a->aud[t] ? 0 : (a->ov_mask[t] >> K_LOCK_LEVEL & 1u) ? a->ov_val[t][K_LOCK_LEVEL] : a->fader[t];
+    const int pn = (a->ov_mask[t] >> K_LOCK_PAN & 1u) ? a->ov_val[t][K_LOCK_PAN] : a->pan[t];
+    a->ov_gm[t] = a->lv_q12[bound(f, 0, 100)];
+    a->ov_gl[t] = (uint16_t)(((uint32_t)a->ov_gm[t] * a->pan_c[bound(pn, 0, 100)]) >> 12);
+    a->ov_gr[t] = (uint16_t)(((uint32_t)a->ov_gm[t] * a->pan_s[bound(pn, 0, 100)]) >> 12);
+    a->ov_gain[t] = 1;
+}
+/* the motion held at step at: the latest event of each value at or before this step in this pattern. A smooth one glides to the
+ * next event of its value in the pattern: this step takes the line's value at its start, and (sm_mask) slides to the next step's */
 static void motion_apply(KAudio *a, int t, int at)
 {
     const int sound = a->sound[t], drum = is_drum(sound), lm = sound == K_SOUND_FALLBACK ? 0 : k_plugin_lane_params(sound);
     const int pat = (at >> 4) & 3, step = at & 15;
     int i, k;
+    a->sm_mask[t] = 0;
     if(!(a->motion_on >> t & 1u)) return;
     for(k = 0; k < K_LOCK_KS; ++k) {
-        int best = -1, bi = -1;
+        int best = -1, bi = -1, next = K_STEPS, ni = -1;
         for(i = 0; i < a->mo_n; ++i) {
             const KMotion *m = &a->mo[i];
-            if(m->track != t || m->k != k || ((m->at >> 4) & 3) != pat || (m->at & 15) > step) continue;
-            if((m->at & 15) > best) { best = m->at & 15; bi = i; }
+            int s;
+            if(m->track != t || m->k != k || ((m->at >> 4) & 3) != pat) continue;
+            s = m->at & 15;
+            if(s <= step) { if(s > best) { best = s; bi = i; } }
+            else if(s < next) { next = s; ni = i; }
         }
         if(bi < 0) continue;
         {
             const KMotion *m = &a->mo[bi];
             const int ln = m->lane & (K_LANES - 1);
-            if(k == K_LOCK_LEVEL || k == K_LOCK_PAN) { a->ov_mask[t] |= 1u << k; a->ov_val[t][k] = (int16_t)bound(m->v, 0, 100); }
-            else if(drum && k < 10) { a->ov_lmask[t][ln] |= (uint16_t)(1u << DRUM_LANE[k]); a->ov_lval[t][ln][DRUM_LANE[k]] = (int16_t)bound(m->v, 0, DRUM_LANE[k] ? (DRUM_LANE[k] >= K_LANE_ENV ? 100 : 127) : K_DRUM_PIECES - 1); }
-            else if(drum && k < 14) { a->ov_lmask[t][ln] |= (uint16_t)(1u << k); a->ov_lval[t][ln][k] = (int16_t)bound(m->v, 0, 127); }
+            int v = m->v, v1 = m->v;
+            if((m->lane & K_MOTION_SMOOTH) && ni >= 0) {
+                const int d = a->mo[ni].v - m->v, span = next - best;
+                v = m->v + d * (step - best) / span;
+                v1 = m->v + d * (step + 1 - best) / span;
+            }
+            if(k == K_LOCK_LEVEL || k == K_LOCK_PAN) { v = bound(v, 0, 100); v1 = bound(v1, 0, 100); a->ov_mask[t] |= 1u << k; a->ov_val[t][k] = (int16_t)v; }
+            else if(drum && k < 10) { a->ov_lmask[t][ln] |= (uint16_t)(1u << DRUM_LANE[k]); a->ov_lval[t][ln][DRUM_LANE[k]] = (int16_t)bound(v, 0, DRUM_LANE[k] ? (DRUM_LANE[k] >= K_LANE_ENV ? 100 : 127) : K_DRUM_PIECES - 1); continue; }
+            else if(drum && k < 14) { a->ov_lmask[t][ln] |= (uint16_t)(1u << k); a->ov_lval[t][ln][k] = (int16_t)bound(v, 0, 127); continue; }
             else if(drum) continue;
-            else if(k < lm) { a->ov_lmask[t][ln] |= (uint16_t)(1u << k); a->ov_lval[t][ln][k] = m->v; }
-            else if(k < K_ENGINE_PARAMS) { a->ov_mask[t] |= 1u << k; a->ov_val[t][k] = m->v; }
+            else if(k < lm) { a->ov_lmask[t][ln] |= (uint16_t)(1u << k); a->ov_lval[t][ln][k] = (int16_t)v; continue; }   /* (a lane's: read at the strike) */
+            else if(k < K_ENGINE_PARAMS) { a->ov_mask[t] |= 1u << k; a->ov_val[t][k] = (int16_t)v; }
+            else continue;
+            if(v1 != v) { a->sm_mask[t] |= 1u << k; a->sm_from[t][k] = (int16_t)v; a->sm_to[t][k] = (int16_t)v1; }
         }
     }
     if(a->ov_mask[t]) a->ov_at[t] = (uint8_t)at;
+}
+/* the glides of this step, a block at a time: how far into the step the block starts (the sample clock's frames to the next
+ * step, or an external clock's ticks of its six) */
+static void smooth_tick(KAudio *a)
+{
+    int t, k;
+    int32_t f12;
+    if(!a->playing) return;
+    if(a->ext) f12 = (int32_t)(a->clk_acc >= 6 ? 4096u : a->clk_acc * 4096u / 6u);
+    else if(a->step_dur_q16 <= 0) return;
+    else {
+        int64_t left = a->frames_to_step;
+        if(left < 0) left = 0;
+        if(left > a->step_dur_q16) left = a->step_dur_q16;
+        f12 = 4096 - (int32_t)((left << 12) / a->step_dur_q16);
+    }
+    for(t = 0; t < K_TRACKS; ++t) {
+        const uint32_t m = a->sm_mask[t];
+        if(!m) continue;
+        for(k = 0; k < K_LOCK_KS; ++k)
+            if(m >> k & 1u) a->ov_val[t][k] = (int16_t)(a->sm_from[t][k] + ((a->sm_to[t][k] - a->sm_from[t][k]) * f12 >> 12));
+        if(m >> K_LOCK_LEVEL & 3u) ov_gains(a, t);
+    }
 }
 /* the locks of step at of track t in force from now (those of the step before let go). Motion is applied first; a lock wins for its step */
 static void lock_apply(KAudio *a, int t, int at)
@@ -1674,6 +1744,7 @@ static void lock_apply(KAudio *a, int t, int at)
         const KLock *l = &a->lk[i];
         const int k = l->k, ln = l->lane & (K_LANES - 1);
         if(l->track != t || l->at != at) continue;
+        if(k < K_LOCK_KS) a->sm_mask[t] &= ~(1u << k);   /* (a lock wins over a glide for its step) */
         if(k == K_LOCK_LEVEL || k == K_LOCK_PAN) { a->ov_mask[t] |= 1u << k; a->ov_val[t][k] = (int16_t)bound(l->v, 0, 100); }
         else if(drum && k < 10) { a->ov_lmask[t][ln] |= (uint16_t)(1u << DRUM_LANE[k]); a->ov_lval[t][ln][DRUM_LANE[k]] = (int16_t)bound(l->v, 0, DRUM_LANE[k] ? (DRUM_LANE[k] >= K_LANE_ENV ? 100 : 127) : K_DRUM_PIECES - 1); }
         else if(drum && k < 14) { a->ov_lmask[t][ln] |= (uint16_t)(1u << k); a->ov_lval[t][ln][k] = (int16_t)bound(l->v, 0, 127); }   /* (the kit's TUNE DCAY CRSH HUMN) */
@@ -1888,6 +1959,7 @@ static void fire_step(KAudio *a, int step)
         if(w) { a->play_pat[t] = (uint8_t)((w - 1) & 3); a->pat_done[t] = w; a->pat_next[t] = 0; }
     }
     if(a->chain_end) return;
+    a->step_dur_q16 = frames;
     live_step(a, step, frames);
     if(a->metro && !(step & 3)) click_on(a, step == 0);   /* MET: the beats, the bar's first accented */
     for(t = 0; t < K_TRACKS; ++t) {

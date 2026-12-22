@@ -48,6 +48,7 @@ typedef struct { uint8_t track, at, lane, k; int16_t v; } KLock;   /* at as KNot
 typedef struct { uint8_t track, at, lane, fx; } KHitX;            /* a drum lane's hit: fx as KNote's (never 0: then it is not kept) */
 #define K_MOTIONS 64   /* motion events, every track together (Felucca's automation pool) */
 typedef struct { uint8_t track, at, lane, k; int16_t v; } KMotion;   /* at and lane as KLock's; k as KLock's. Held from its step until the next event of that value, or the pattern's end */
+#define K_MOTION_SMOOTH 8u   /* KMotion.lane: glides to the next event of its value instead of holding (the lane: lane & (K_LANES - 1)) */
 #define K_POOL_WARN 8   /* a pool with this many or fewer free: the count left shows */
 /* a step's condition (KApp.chance, 4 bits a step): the chances first, as before (0 .. 3), then by the pattern's pass (its first pass
  * since it began or was switched to: 1) */
@@ -205,7 +206,7 @@ typedef enum {
     K_ACT_KEY,              /* a: a key of the bed (0..15 the white keys, 16..26 the black ones, left to right), b: 0 up, else down, its bits
                              * 8..14 the strength (0: 100; a device that reads it, A1: 1 | vel << 8). What it does
                              * depends on the page: STEP and DRUM, the steps and the lanes; ROLL, a note (step entry). */
-    K_ACT_HOME_DOWN,        /* the HOME button down: a short press is BACK (on release), held 500 ms it opens the settings */
+    K_ACT_HOME_DOWN,        /* the HOME button down: a short press is BACK (on release); held, its strip (HOME + GLO: the settings) */
     K_ACT_HOME_UP,
     K_ACT_SETTINGS,         /* open / close the settings (a platform with no HOME button to hold) */
     K_ACT_SELECT_DELTA,     /* a: the SELECT encoder (the FM-1's): the cursor (rows, steps, lanes, menus); with HOME held, the track */
@@ -404,7 +405,7 @@ typedef struct KApp {
     KBalloon hint;          /* the hint on its own (K_BALLOON_HINT): a drum track arrived at, its black keys pick the lane (beside the balloon) */
     int group_held;         /* -1 when none. */
     uint8_t group_combo;    /* the held page key was used with a key of the bed (GLO + black key: mute/solo); its release does nothing */
-    uint8_t home_held, home_fired;   /* HOME down (K_ACT_HOME_DOWN), and its hold has been used (1; 2: it opened the settings) */
+    uint8_t home_held, home_fired;   /* HOME down (K_ACT_HOME_DOWN), and its hold has been used by a combo */
     int8_t preset_slot[K_TRACKS];   /* the user preset a track's sound came from (PRESETS steps on from it), -1 none */
     int8_t factory[K_TRACKS];       /* or the factory preset of its engine (presets_factory.c), -1 none */
     char preset_name[K_TRACKS][K_NAME_LEN + 1];   /* its name (the header shows it), "" none */
@@ -568,9 +569,6 @@ int k_asks(const KApp *app);
 int k_tools_page(const KApp *app);           /* the page in hand has tools (STEP DRUM ROLL SONG SOUND EDIT MIXER TRACKS FX) */
 int k_tools_count(const KApp *app);
 int k_tools_of(const KApp *app, KPage page, KTool *out, int max);   /* a page's tools, in their list's order: how many (0: none) */
-/* K12: the page a held page key's SELECT would open the tools of (as held_tools), or -1: none held, GLO (its own strip), SEQ (its
- * hold opens the list itself), or a page with no tools (ENV, LFO, ARP) */
-int k_held_tools_page(const KApp *app);
 KTool k_tools_item(const KApp *app, int row);
 const char *k_tool_name(KTool tool);
 int k_tool_vals(KTool tool, int drum);       /* how many values it takes: 0, 1 (x) or 2 (x, y) */
@@ -637,7 +635,7 @@ void k_undo_keep_preset(KApp *app, int t);   /* K10: track t's sound as it is (a
 int k_bar_left(const KApp *app, int *beats);
 #define K_STRIP_MS 300u   /* GLO held so long: the strip of scenes and mutes rises from the bottom of the screen */
 int k_strip_rise(const KApp *app, uint32_t now_ms);   /* how far it is up, 0 (none) .. 256 (all) */
-#define K_HOME_SETTINGS_MS 1200u   /* HOME held alone so long: the settings (its strip first, at K_STRIP_MS) */
+#define K_HOME_TAP_MS 500u   /* HOME let go sooner: HOME (held longer: only its strip was looked at) */
 int k_home_strip_rise(const KApp *app, uint32_t now_ms);   /* as k_strip_rise; 0 once HOME did a combo */
 /* the selection and the clipboard (C3): one for every device. k_select: SONG's column (K_SEL_SCENE, idx the chain's entry),
  * DRUM's lane in hand (K_SEL_LANE, idx the lane: it is taken in hand); K_SEL_NONE the value in hand. k_edit: op 0
@@ -761,9 +759,14 @@ void k_motion_record(KApp *app, KPage page, int i);                    /* REC an
 void k_motion_snap(KApp *app);                                         /* keep the sound's own values before a recorded turn */
 void k_motion_restore(KApp *app);                                      /* the recording pass ended: those values back */
 int k_motion_free(const KApp *app);
-#define K_AUTO_LOCK 1
-typedef struct { uint8_t lock, idx, at, lane, k; int16_t v; } KAutoRow;   /* one row of MOTION: a motion event, or a lock of the same pattern */
+/* automation: one kind of point in three modes; a hold or smooth point is a motion event, a step point a lock */
+#define K_AUTO_HOLD 0     /* held until the next point of its value */
+#define K_AUTO_LOCK 1     /* its step only (a lock) */
+#define K_AUTO_SMOOTH 2   /* glides to the next point of its value */
+typedef struct { uint8_t mode, idx, at, lane, k; int16_t v; } KAutoRow;   /* one point of a pattern: mode K_AUTO_*, idx its pool slot (the
+                                                                            * locks' for K_AUTO_LOCK, else the motion's), lane without flags */
 int k_auto_rows(const KApp *app, int t, int pat, KAutoRow *out, int max);
+int k_auto_mode(KApp *app, int t, const KAutoRow *row, int mode);   /* the point in another mode (moved between the pools); 0 refused (full) */
 void k_motion_clear(KApp *app, int t, int pat);   /* the track's motion events of that pattern */
 int k_step_sounds(const KApp *app, int t, int at, int lane);         /* a note starts there (a drum track: the lane hits there) */
 /* holding a step (the knobs on that step alone): every device's way. hold: step s of the pattern in hand (-1: let go; a let go with
